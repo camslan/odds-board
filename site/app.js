@@ -166,9 +166,9 @@ function gameCard(g) {
   const dk = g.dk && g.dk.spread != null ? `${esc(g.dk.book)}: ${g.dk.spread === 0 ? "PK" : esc((g.dk.spread < 0 ? g.home : g.away).ab) + " −" + Math.abs(g.dk.spread)}${g.dk.total ? `, total ${g.dk.total}` : ""}` : "";
   const np = P.filter(p => p.gid === g.id).length;
   return `<a class="game" href="#game-${g.id}"><div class="gt"><div class="h${inplay ? " live" : ""}">${g.state === "pre" ? `<b style="color:var(--ink)">${clock(g)}</b>${g.tv ? " · " + esc(g.tv) : ""}` : esc(g.status)}</div><div class="h">Win</div><div class="h">Spread</div><div class="h">Total</div>${row("away", 0)}${row("home", 1)}</div>
-  <div class="gf">${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${np ? `<span style="color:var(--ink);font-weight:600">${np} player props</span>` : ""}</div></a>`;
+  <div class="gf">${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${np ? `<span style="color:var(--ink);font-weight:600">${np} Player Props</span>` : ""}</div></a>`;
 }
-function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on ? ' aria-current="page"' : ""}>Player props</a></div>` : ""; }
+function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on ? ' aria-current="page"' : ""}>Player Props</a></div>` : ""; }
 function schedule(lg) {
   const T = today(), days = D.days.filter(d => d >= T || count(lg, d)), gd = days.filter(d => count(lg, d)), up = gd.find(d => d >= T), weekly = lg === "nfl" || lg === "cfb";
   const day = pick[lg] && days.includes(pick[lg]) ? pick[lg] : count(lg, T) ? T : up;
@@ -187,7 +187,7 @@ function schedule(lg) {
   if (lg === "nfl") {
     const xs = P.filter(p => p.lg === "nfl" && p.s !== "td" && G[p.gid]?.state === "pre").map(p => nflRow(p, { w: "10" })).filter(x => x && x.rows.length >= 8 && x.e != null).sort((a, b) => b.hr - a.hr || b.e - a.e), seen = new Set();
     const top = xs.filter(x => !seen.has(x.p.pid) && seen.add(x.p.pid)).slice(0, 7);
-    if (top.length) rail = `<aside class="board"><h2>Hottest props this week</h2><p class="lede">Best hit rate over the last 10 games.</p><div style="margin-top:10px">${top.map(rowHTML).join("")}</div><a class="pills" style="margin-top:10px" href="#nfl-props"><span>See all player props</span></a></aside>`;
+    if (top.length) rail = `<aside class="board"><h2>Hottest props this week</h2><p class="lede">Best hit rate over the last 10 games.</p><div style="margin-top:10px">${top.map(rowHTML).join("")}</div><a class="pills" style="margin-top:10px" href="#nfl-props"><span>See all Player Props</span></a></aside>`;
   }
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div>${rail}</div>` : body}</div>`;
   scrollTo0(".days", "[aria-pressed=true]");
@@ -199,7 +199,7 @@ function propsPage(lg, cat) {
   const cats = Object.keys(CATS[lg]); cat = cats.includes(cat) ? cat : cats.find(c => P.some(p => p.lg === lg && CATS[lg][c].includes(p.s))) || cats[0];
   const gs = [...new Set(P.filter(p => p.lg === lg).map(p => p.gid))].map(i => G[i]).filter(Boolean).sort((a, b) => a.utc < b.utc ? -1 : 1);
   if (bgame && !gs.some(g => g.id === bgame)) bgame = "";
-  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} player props</h1>${sub(lg, 1)}</div><div class="board">
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Player Props</h1>${sub(lg, 1)}</div><div class="board">
   <nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<a href="#${lg}-props-${c}"${c === cat ? ' aria-current="page"' : ""}>${catName(c)}</a>`).join("")}</nav>
   <div class="gchips scroll"><button class="all" data-game="" aria-pressed="${!bgame}">All games<small>${gs.length} listed</small></button>${gs.map(g => `<button data-game="${g.id}" aria-pressed="${bgame === g.id}">${logo(lg, g.away, 20)}<span>${esc(g.away.ab)}</span><time>${g.day === today() ? "Today" : dayName(g.day, { weekday: "short" })}<br>${clock(g)}</time>${logo(lg, g.home, 20)}<span>${esc(g.home.ab)}</span></button>`).join("")}</div>
   <div id="bd">${board(lg, cat, bgame, true)}</div></div></div>`;
@@ -222,7 +222,7 @@ function gamePage(id) {
   ${pr != null && g.state !== "post" ? `<div class="prob"><p><span>${Math.round(pr)}%</span><span>${100 - Math.round(pr)}%</span></p><div><i style="width:${pr}%;background:#${esc(g.away.color)}"></i><i style="width:${100 - pr}%;background:#${esc(g.home.color)}"></i></div><small>Kalshi chance to win, from ${Math.round(g.k.ml[0][4] + g.k.ml[1][4]).toLocaleString("en-US")} contracts traded</small></div>` : ""}</div></section>
   <div class="wrap">
   <section class="sect"><h2>Game odds</h2>${g.k || dk ? `<div class="scroll"><table><thead><tr><th></th><th>Win, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Spread, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Total, Kalshi</th><th>${esc(dk?.book || "Book")}</th></tr></thead><tbody>${trs}</tbody></table></div>` : `<p class="empty">No odds are posted for this game yet.</p>`}</section>
-  ${cats.length ? `<section class="sect"><h2>Player props</h2><div class="board"><nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<button data-cat="${c}">${catName(c)}</button>`).join("")}</nav><div id="bd"></div></div></section>` : g.lg in CATS && g.state === "pre" ? `<section class="sect"><h2>Player props</h2><p class="empty" style="padding:0">Kalshi has not listed player markets for this game yet. They usually appear closer to the start.</p></section>` : ""}
+  ${cats.length ? `<section class="sect"><h2>Player Props</h2><div class="board"><nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<button data-cat="${c}">${catName(c)}</button>`).join("")}</nav><div id="bd"></div></div></section>` : g.lg in CATS && g.state === "pre" ? `<section class="sect"><h2>Player Props</h2><p class="empty" style="padding:0">Kalshi has not listed player markets for this game yet. They usually appear closer to the start.</p></section>` : ""}
   ${sr || tr ? `<section class="sect"><h2>Every spread and total on Kalshi</h2><div class="mk">${spread.length ? `<div class="lad"><table><thead><tr><th>Spread</th><th>Buy</th><th>Last</th><th>Volume</th></tr></thead><tbody>${spread.map(r => `<tr class="${r === sr ? "on" : ""}"><td>${esc(g[r[0]].ab)} −${r[1]}</td><td>${money(r[4])}</td><td>${money(r[5])}</td><td>${r[6].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}${g.k.total ? `<div class="lad"><table><thead><tr><th>Total</th><th>Over</th><th>Under</th><th>Volume</th></tr></thead><tbody>${g.k.total.map(r => `<tr class="${r === tr ? "on" : ""}"><td>${r[0]}</td><td>${money(r[3])}</td><td>${money(noAsk(r.slice(1)))}</td><td>${r[5].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div></section>` : ""}</div>`;
   redraw = () => { if (!cats.length) return; const c = cats.includes(gcat) ? gcat : cats[0]; document.querySelectorAll("[data-cat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cat === c)); $("#bd").innerHTML = board(g.lg, c, id, true); };
   redraw();
@@ -262,7 +262,7 @@ function playerPage(pid, sk) {
   const sp = g && spot(g, pl), mates = Object.entries(D.nfl.players).filter(([i, x]) => i !== pid && x.t === pl.t && x.g.filter(r => r[1] === pl.t).length >= 3).sort((a, b) => a[1].n.localeCompare(b[1].n));
   const opps = [...new Set(all.map(r => r.opp))].sort(), acts = { rush_att: all.some(r => r.rush_att > 2), tgt: all.some(r => r.tgt > 1), pass_att: pl.p === "QB", snap: true };
   const sel = (id, label, o, v, any = "Any") => `<label>${label}<select id="f-${id}">${any ? `<option value="">${any}</option>` : ""}${Object.entries(o).map(([k, t]) => `<option value="${k}"${k === String(v) ? " selected" : ""}>${esc(Array.isArray(t) ? t[0] : t)}</option>`).join("")}</select></label>`;
-  app.innerHTML = `<div class="pp"><div class="wrap" style="padding-top:18px"><a class="back" href="#${g ? "game-" + g.id : "nfl-props"}">‹ ${g ? `${esc(g.away.ab)} at ${esc(g.home.ab)}` : "Player props"}</a>
+  app.innerHTML = `<div class="pp"><div class="wrap" style="padding-top:18px"><a class="back" href="#${g ? "game-" + g.id : "nfl-props"}">‹ ${g ? `${esc(g.away.ab)} at ${esc(g.home.ab)}` : "Player Props"}</a>
   <div class="phead">${head(pid, 120)}<div><h1>${esc(pl.n)}</h1><p>${esc(pl.t)} ${esc(pl.p)}${pl.no != null ? ` #${pl.no}` : ""}${g ? `. ${sp.me === "home" ? "Home vs" : "Away at"} ${esc(sp.opp.full)}, ${g.day === today() ? "today" : dayName(g.day, { weekday: "short", month: "short", day: "numeric" })} ${clock(g)}${sp.sp != null ? `, ${sgn(sp.sp)}` : ""}${g.dk?.total ? `, total ${g.dk.total}` : ""}` : ""}</p>${pl.inj ? `<p>${inj(pl)}</p>` : ""}</div></div>
   <nav class="pills scroll" id="stats" aria-label="Stat">${used.map(s => `<a href="#player-${pid}-${slug(s)}"${s === stat ? ' aria-current="page"' : ""}>${S[s][0]}</a>`).join("")}</nav>
   <div class="lines scroll" id="lines">${p ? p.r.map(r => `<button data-k="${r[0]}">${r[0]}+<small>${money(r[3])}</small></button>`).join("") : ""}<label>${p ? "Or any number" : "No Kalshi line. Set your own"} <input type="number" id="k" min="0" step="1" inputmode="numeric"></label></div>
