@@ -391,6 +391,7 @@ def load_nba_rosters():
 
 # ---------------------------------------------------------------- NBA stats (same shape as the NFL block, so the page treats them alike)
 NBA_FILES = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_player_boxscores/player_box_{}.parquet"
+NBA_PBP = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_pbp/play_by_play_{}.parquet"
 NBA_SRC = dict(min="minutes", pts="points", reb="rebounds", ast="assists", fg3="three_point_field_goals_made", fg3a="three_point_field_goals_attempted",
                fga="field_goals_attempted", fta="free_throws_attempted", stl="steals", blk="blocks", tov="turnovers", st="starter")
 NBA_TEAMS = range(1, 31)      # leaves out All-Star teams
@@ -412,6 +413,106 @@ def nba_lines(ids):
     have.update({i: v for i, v in got if not isinstance(v, Exception)})
     if todo: log(f"nba: looked up {len(todo)} closing lines" + (f", {len(bad)} failed and will be retried" if bad else ""))
     p.write_text(json.dumps(have, separators=(",", ":"))); return have
+
+
+def nba_positions():
+    """Player id -> PG/SG/SF/PF/C: the slot where he sits highest on his team's ESPN depth chart."""
+    def one(i): return get_json(f"{ESPN}/basketball/nba/teams/{i}/depthcharts")
+    with ThreadPoolExecutor(5) as ex: teams = list(ex.map(one, NBA_TEAMS))
+    best = {}
+    for t in teams:
+        for chart in t.get("depthchart") or []:
+            for slot, v in chart["positions"].items():
+                for i, a in enumerate(v["athletes"]):
+                    if a["id"] not in best or i < best[a["id"]][0]: best[a["id"]] = (i, slot.upper())
+    if len(best) < 300: raise ValueError(f"only {len(best)} players on depth charts")
+    return {k: v[1] for k, v in best.items() if v[1] in NBA_POS}
+
+
+NBA_POS = ["PG", "SG", "SF", "PF", "C"]
+AREAS = ["rim", "paint", "mid", "corner3", "arc3"]
+TYPES = ["dunk", "layup", "tip", "floater", "hook", "catch", "pullup", "stepback", "fade"]
+EXTRA = ["drive", "transition"]                                  # these overlap the types above
+SHOTS = ["all"] + AREAS + TYPES + EXTRA
+
+def nba_shots(season, box):
+    """Shooting allowed by area and type. box: this season's regular-season player rows with gid, pid, pos, team, opp, minutes.
+    fg  = make rate allowed; adjusted = league rate + (actual - expected), where expected uses each shooter's own accuracy on that shot against everyone else
+    att = attempts per 48 minutes at the position; adjusted takes out how often those offenses usually take that shot"""
+    import numpy as np, pandas as pd
+    p = pd.read_parquet(io.BytesIO(fetch(NBA_PBP.format(season))), columns=["game_id", "is_field_goal", "is_made_shot", "points_attempted", "coordinate_x_raw", "coordinate_y_raw", "type_text", "shot_family", "shooter_player_id", "is_driving", "is_transition"])
+    p = p[(p.is_field_goal == True) & (p.shot_family != "heave") & p.shooter_player_id.notna()].copy()
+    p["gid"], p["pid"] = p.game_id.astype(int).astype(str), p.shooter_player_id.astype(int).astype(str)
+    p = p.merge(box[["gid", "pid", "pos", "team", "opp"]], on=["gid", "pid"])
+    x, y, three, tt = (p.coordinate_x_raw - 25).abs(), p.coordinate_y_raw, p.points_attempted == 3, p.type_text
+    dist = np.hypot(x, y)                                        # feet from the rim, which sits at (25, 0)
+    p["area"] = np.select([three & (y <= 8.75), three, dist <= 4.5, (x <= 8) & (y <= 13.75)], ["corner3", "arc3", "rim", "paint"], "mid")
+    has = lambda w: tt.str.contains(w, case=False)
+    p["type"] = np.select([has("tip|putback"), p.shot_family == "dunk", p.shot_family == "layup", has("float"), p.shot_family == "hook", has("step back"), has("fade|turnaround"), has("pullup") | has("driving|running")],
+                          ["tip", "dunk", "layup", "floater", "hook", "stepback", "fade", "pullup"], "catch")
+    p["made"], p["pts"] = (p.is_made_shot == True).astype(int), (p.is_made_shot == True) * p.points_attempted
+    long = pd.concat([p.assign(cat="all"), p.assign(cat=p.area), p.assign(cat=p.type), p[p.is_driving == True].assign(cat="drive"), p[p.is_transition == True].assign(cat="transition")], ignore_index=True)
+    # expected makes: the shooter's rate on that shot against other teams, pulled toward his position's average by 50 shots
+    lg = long.groupby(["cat", "pos"]).made.mean().rename("lg")
+    tot, vs = long.groupby(["cat", "pid"]).made.agg(["sum", "count"]), long.groupby(["cat", "pid", "opp"]).made.agg(["sum", "count"])
+    k = long[["cat", "pid", "opp", "pos"]].join(tot, on=["cat", "pid"]).join(vs, on=["cat", "pid", "opp"], rsuffix="_v").join(lg, on=["cat", "pos"])
+    long["x"] = (k["sum"] - k["sum_v"] + 50 * k["lg"]) / (k["count"] - k["count_v"] + 50)
+    order = box.drop_duplicates("gid").set_index("gid").date.sort_values(kind="stable")
+    teams, games = sorted(box.opp.unique()), {g: i for i, g in enumerate(order.index)}
+    T = {t: i for i, t in enumerate(teams)}; out = {}
+    for pos in ["ALL"] + NBA_POS:
+        b, l = (box, long) if pos == "ALL" else (box[box.pos == pos], long[long.pos == pos])
+        m = b.groupby(["gid", "team", "opp"]).minutes.sum().reset_index(); base = 240 if pos == "ALL" else 48
+        off, de, w, gn = m.team.map(T).values, m.opp.map(T).values, m.minutes.values / base, m.gid.map(games).values
+        windows = {"s": np.ones(len(m), bool)}
+        for n in (15, 5):
+            keep = np.zeros(len(m), bool)
+            for d in range(len(teams)):
+                idx = np.where(de == d)[0]; keep[idx[np.argsort(gn[idx])[-n:]]] = True
+            windows[str(n)] = keep
+        c = l.groupby(["cat", "gid", "team"]).agg(a=("made", "count"), m=("made", "sum"), x=("x", "sum"))
+        res = {}
+        for cat in SHOTS:
+            v = c.loc[cat].reindex(pd.MultiIndex.from_arrays([m.gid, m.team]), fill_value=0) if cat in c.index.get_level_values(0) else None
+            if v is None: continue
+            a, mk, ex = v.a.values.astype(float), v.m.values.astype(float), v.x.values
+            rate = a / w; mu = a.sum() / w.sum(); fo, fd = np.zeros(len(T)), np.zeros(len(T))
+            for _ in range(60):                                  # league + offense + defense, weighted by minutes; offenses pulled in by two games
+                fo = np.bincount(off, w * (rate - mu - fd[de]), len(T)) / (np.bincount(off, w, len(T)) + 2)
+                fd = np.bincount(de, w * (rate - mu - fo[off]), len(T)) / np.maximum(np.bincount(de, w, len(T)), 1e-9)
+            lgfg = mk.sum() / a.sum(); res[cat] = dict(lg=[round(lgfg * 100, 1), round(mu, 2)])
+            for name, keep in windows.items():
+                q = keep.astype(float); A, M, X, W = (np.bincount(de, q * z, len(T)) for z in (a, mk, ex, w)); adj = np.bincount(de, q * w * (rate - fo[off]), len(T)) / W
+                res[cat][name] = {t: [round((lgfg + (M[i] - X[i]) / A[i]) * 100, 1) if A[i] else None, round(M[i] / A[i] * 100, 1) if A[i] else None, round(adj[i], 2), round(A[i] / W[i], 2), int(A[i])] for t, i in T.items()}
+        out[pos] = res
+    mine = long.groupby(["pid", "cat"]).made.agg(["count", "sum"])
+    shooter = {}
+    for (pid, cat), z in mine.iterrows(): shooter.setdefault(pid, {})[cat] = [int(z["count"]), int(z["sum"])]
+    log(f"nba shots: {len(p)} shots, {p.gid.nunique()} games")
+    return out, {pid: [v.get(c, [0, 0]) for c in SHOTS] for pid, v in shooter.items()}
+
+
+NBA_DVP = ["min", "pts", "reb", "ast", "fg3", "pra", "stl", "blk", "tov", "fp"]
+
+def nba_dvp(b, season):
+    """Box score side: one row per offense, game and position, plus how often players beat their own average against each defense."""
+    r = b[(b.season == season) & (b.season_type == 2)].copy()
+    r["fp"] = r.pts + .5 * r.fg3 + 1.25 * r.reb + 1.5 * r.ast + 2 * r.stl + 2 * r.blk - .5 * r.tov      # DraftKings, without the double-double bonus
+    out = {}
+    for pos in ["ALL"] + NBA_POS:
+        x = r if pos == "ALL" else r[r.pos == pos]
+        t = x.groupby(["g", "team"])[NBA_DVP].sum()
+        out[pos] = dict(cols=NBA_DVP, rows=[[int(g), tm] + [round(float(v), 1) for v in vals] for (g, tm), vals in zip(t.index, t.values)])
+    # each player against his average in his other games; only players who average 15+ minutes with 5+ games, and games he played 10+ minutes
+    n = r.groupby("pid").g.transform("count"); q = r[(n >= 5) & (r.groupby("pid")["min"].transform("mean") >= 15) & (r["min"] >= 10)].sort_values("g")
+    beat = {}
+    for s in ["pts", "reb", "ast", "fg3", "pra"]:
+        q = q.assign(o=(q[s] > (r.groupby("pid")[s].transform("sum") - r[s]).loc[q.index] / (n.loc[q.index] - 1)).astype(int))
+        for pos in ["ALL"] + NBA_POS:
+            for opp, x in (q if pos == "ALL" else q[q.pos == pos]).groupby("opp"):
+                gs = sorted(x.g.unique())
+                beat.setdefault(pos, {}).setdefault(s, {})[opp] = {w: [int(v.o.sum()), len(v)] for w, v in (("s", x), ("15", x[x.g.isin(gs[-15:])]), ("5", x[x.g.isin(gs[-5:])]))}
+    return out, beat
 
 
 def build_nba():
@@ -440,7 +541,8 @@ def build_nba():
     b = b[(b.minutes > 0) & b.gid.isin(gi)].drop_duplicates(["gid", "athlete_id"]).copy()          # sat out = not a game, same as the NFL side
     cols = list(NBA_SRC); b["g"] = b.gid.map(gi); b["pid"] = b.athlete_id.astype(int).astype(str)
     for k, c in NBA_SRC.items(): b[k] = b[c].fillna(0).astype(int)
-    b["pos"] = b.athlete_position_abbreviation.fillna("").str[-1:].where(lambda v: v.isin(["G", "F", "C"]), "F")
+    slots = cached("nba_positions", 20, nba_positions); coarse = b.athlete_position_abbreviation.fillna("").str[-1:].map({"G": "SG", "F": "SF", "C": "C"}).fillna("SF")
+    b["pos"] = b.pid.map(slots).fillna(coarse); b["team"], b["opp"] = b.team_abbreviation, b.opponent_team_abbreviation
     logs = {pid: [[int(q.g), q.team_abbreviation] + [int(getattr(q, k)) for k in cols] for q in x.itertuples()] for pid, x in b.sort_values("g").groupby("pid")}
     b["pra"] = b.pts + b.reb + b.ast; D = {}; stats = ["pts", "reb", "ast", "fg3", "pra", "stl", "blk"]
     reg = b[b.season_type == 2]; ng = reg.groupby(["season", "opponent_team_abbreviation"]).gid.nunique()
@@ -449,8 +551,13 @@ def build_nba():
         for s in stats:
             v = tot[s] / n
             for opp, a, k in zip(v.index, v, v.rank(method="min")): D.setdefault(str(y), {}).setdefault(pos, {}).setdefault(s, {})[opp] = [round(float(a), 1), int(k)]
+    dvp, beat = nba_dvp(b, season)
+    try: shots, shooters = nba_shots(season, b[(b.season == season) & (b.season_type == 2)])
+    except Exception as e: log(f"! nba shots: {e!r}"); shots, shooters = None, {}
+    names = b[b.season == season].drop_duplicates("team").set_index("team")
     log(f"nba: {len(logs)} players, {len(b)} game logs, {sum(g[10] is not None for g in G)} of {len(G)} games with a spread, through {t.date.max()}")
-    return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D)
+    return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D, dvp=dvp, beat=beat, shots=shots, shotcats=SHOTS, shooters=shooters, slots={**b.drop_duplicates("pid").set_index("pid").pos.to_dict(), **slots},
+                teams={t: f"{r.team_location} {r.team_name}" for t, r in names.sort_index().iterrows()})
 
 
 def nba_injuries():
@@ -526,7 +633,7 @@ def build(odds_only=False, auto=False):
     with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl_dvp3", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
-        f_nbas = ex.submit(cached, "nba", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_nbas = ex.submit(cached, "nba_dvp", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule()
         mk = {}
@@ -552,8 +659,8 @@ def build(odds_only=False, auto=False):
     for g in games: g.pop("_code", None)
     log(f"props: {len(props)} player lines")
     sprites = build_sprites(games, nfl, nba)
-    used, logs = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs")
-    nbas["players"] = {p["id"]: dict(n=p["n"], p=p["p"][-1:] or "F", t=p["t"], tid=p["tid"], no=p["no"], e=p["id"], inj=hurt.get(p["id"]), g=logs.get(p["id"], []))
+    used, logs, slots, shooters = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs"), nbas.pop("slots"), nbas.pop("shooters")
+    nbas["players"] = {p["id"]: dict(n=p["n"], p=slots.get(p["id"]) or {"G": "SG", "C": "C"}.get(p["p"][-1:], "SF"), s=shooters.get(p["id"]), t=p["t"], tid=p["tid"], no=p["no"], e=p["id"], inj=hurt.get(p["id"]), g=logs.get(p["id"], []))
                        for p in nba if p["id"] in used or any(nbas["games"][r[0]][0] == nbas["season"] for r in logs.get(p["id"], []))}
     data = dict(built=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), days=days, next=nxt, leagues=[[k, v["name"], v["path"], v["q"]] for k, v in LEAGUES.items()],
                 games=games, props=props, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)

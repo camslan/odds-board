@@ -118,7 +118,7 @@ function propRow(p, o) {
 }
 const rowHTML = x => { const { p, pl, rows, k } = x, h = hitsOf(rows, p.s, k);
   return `<a class="row" href="#player-${p.pid}-${slug(p.s)}">${head(p.pid)}
-  <div class="who"><p><strong>${esc(pl.n)}</strong> <small class="w">${esc(pl.t)} ${esc(pl.p)}</small>${inj(pl, 1)}</p><div class="ln"><span>${lineText(p.s, k).replace("yards", "yds").replace("attempts", "att").replace("Pts + Reb + Ast", "PRA")}</span><small>${money(x.ask)}</small></div><p><small><span class="nw">${esc(pl.t)} ${esc(pl.p)} </span>${x.sp.me === "home" ? "vs" : "at"} ${esc(x.sp.opp.ab)}${x.sp.sp != null ? ", " + sgn(x.sp.sp) : ""}${x.lack.length ? `, <span class="wo">w/o ${x.lack.length === 1 ? esc(surname(person(x.lack[0]).n)) : x.lack.length + " out"}</span>` : ""}${x.dr ? `, <span class="wo${x.dr >= 23 ? " up" : x.dr <= 10 ? " dn" : ""}">Def Rank ${x.dr}</span>` : ""}</small></p></div>
+  <div class="who"><p><strong>${esc(pl.n)}</strong> <small class="w">${esc(pl.t)} ${esc(pl.p)}</small>${inj(pl, 1)}</p><div class="ln"><span>${lineText(p.s, k).replace("yards", "yds").replace("attempts", "att").replace("Pts + Reb + Ast", "PRA")}</span><small>${money(x.ask)}</small></div><p><small><span class="nw">${esc(pl.t)} ${esc(pl.p)} </span>${x.sp.me === "home" ? "vs" : "at"} ${esc(x.sp.opp.ab)}${x.sp.sp != null ? ", " + sgn(x.sp.sp) : ""}${x.lack.length ? `, <span class="wo">w/o ${x.lack.length === 1 ? esc(surname(person(x.lack[0]).n)) : x.lack.length + " out"}</span>` : ""}${x.dr ? `, <span class="wo${x.dr >= soft(lgOf(p.pid)) ? " up" : x.dr <= 10 ? " dn" : ""}">Def Rank ${x.dr}</span>` : ""}</small></p></div>
   <div class="st"><small>Edge</small>${edgeHTML(x.e)}</div>
   <div class="st x"><small>Hit rate</small><b>${x.hr == null ? "–" : Math.round(x.hr) + "%"}</b></div>
   <div class="st x"><small>Last 5</small><b>${x.l5 == null ? "–" : Math.round(x.l5) + "%"}</b></div>
@@ -152,7 +152,7 @@ function board(lg, cat, gid, wide) {
     <button class="tog" data-tog="group" aria-pressed="${B.group}">Group by Team</button>
     ${lg === "nba" ? `<button class="tog" data-tog="outs" aria-pressed="${B.outs}">Without Ruled-Out Teammates</button>` : ""}<button class="tog" data-tog="venue" aria-pressed="${B.venue}">Same Venue Only</button><button class="tog" data-tog="role" aria-pressed="${B.role}">Same Role Only</button>
     ${gid && !wide ? "" : `<input id="b-q" type="search" placeholder="Filter by name" aria-label="Filter players by name" value="${esc(bq)}" style="flex:1 1 140px;max-width:240px">`}</div>
-  <p class="lede">Edge is the hit rate minus Kalshi’s price, in points. ${B.venue || B.role ? `Only counting past games ${[B.venue && "at the same venue type (home or away)", B.role && "in the same role (favorite or underdog)"].filter(Boolean).join(" and ")} as this one.` : "Tap a player for every line, splits and filters."}${D[lg].dvp ? ` Def Rank is how the opponent ranks against that position for that stat: 32 is the easiest matchup, 1 the hardest${td ? ", based on expected touchdowns" : ""}.` : ""}${lg === "nba" && B.outs ? " Only counting games each player’s ruled-out teammates missed." : ""}${gone.size ? ` Hidden because they are ruled out: ${esc([...gone].join(", "))}.` : ""}</p>
+  <p class="lede">Edge is the hit rate minus Kalshi’s price, in points. ${B.venue || B.role ? `Only counting past games ${[B.venue && "at the same venue type (home or away)", B.role && "in the same role (favorite or underdog)"].filter(Boolean).join(" and ")} as this one.` : "Tap a player for every line, splits and filters."}${D[lg].dvp ? ` Def Rank is how the opponent ranks against that position for that stat: ${nTeams(lg)} is the easiest matchup, 1 the hardest${td ? ", based on expected touchdowns" : ""}.` : ""}${lg === "nba" && B.outs ? " Only counting games each player’s ruled-out teammates missed." : ""}${gone.size ? ` Hidden because they are ruled out: ${esc([...gone].join(", "))}.` : ""}</p>
   <div class="${wide ? "wide" : ""}" style="margin-top:10px">${list}</div>`;
 }
 
@@ -327,7 +327,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${act.length ? `<div class="act">${act.map(([x, t]) => `<button data-x="${x}" aria-label="Remove filter ${esc(t)}">${esc(t)} ×</button>`).join("")}</div>` : ""}
   ${low.length ? `<p class="lede" style="margin:0 0 14px">${esc(names(low))} ${low.length > 1 ? "are" : "is"} also ruled out, but adding ${low.length > 1 ? "them" : "that filter"} would leave fewer than 5 games, so ${low.length > 1 ? "they are" : "it is"} not applied.</p>` : ""}
   ${rows.length ? `<div class="chart"><div class="plot">${bars.map((r, i) => `<button class="${r[stat] >= k ? "" : "m"}" data-i="${rows.indexOf(r)}" aria-label="${yr(lg, r.season)} ${when(r)} ${r.home ? "vs" : "at"} ${r.opp}: ${r[stat]}">${lab ? `<span>${r[stat]}</span>` : ""}<i style="height:${Math.max(1.5, r[stat] / max * 88)}%"></i></button>`).join("")}</div><div class="pl"><div class="thr" style="bottom:${(k - .5) / max * 88}%"><span>${k - .5}</span></div></div>${xl ? `<div class="xl" aria-hidden="true">${bars.map(r => `<span>${r.home ? "" : r.neutral ? "" : "@"}${r.opp}<br>${when(r).replace("wk ", "W")}</span>`).join("")}</div>` : `<div class="xl"><span style="text-align:left;max-width:none">Oldest</span><span style="text-align:right;max-width:none">Latest${rows.length > 40 ? " 40 shown" : ""}</span></div>`}</div>` : `<p class="empty">No games match all of those filters. Remove one to widen the search.</p>`}
-  ${dr && !["pass_int"].includes(stat) ? `<p class="fact">${esc(sp.opp.full)} ${dr[1] <= 10 ? "are tough here" : dr[1] >= (nba ? 21 : 23) ? "are soft here" : "are about average here"}: they allow ${dr[0]} ${(stat === "pra" ? "combined points, rebounds and assists" : stat === "rr_yds" ? "rush yards" : stat === "td" ? "touchdowns" : S[stat][0].replace("TDs", "touchdowns")).toLowerCase()} a game to opposing ${nba ? { G: "guard", F: "forward", C: "center" }[pl.p] : pl.p}s, ranked ${dr[1]} of ${nba ? 30 : 32} (1 allows the fewest).${ar ? ` Adjusted for opponents faced: ${dnum(ar[0], stat)}, ranked ${ar[1]}. <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a>` : ""}</p>` : ""}
+  ${dr && !["pass_int"].includes(stat) ? `<p class="fact">${esc(sp.opp.full)} ${dr[1] <= 10 ? "are tough here" : dr[1] >= (nba ? 21 : 23) ? "are soft here" : "are about average here"}: they allow ${dr[0]} ${(stat === "pra" ? "combined points, rebounds and assists" : stat === "rr_yds" ? "rush yards" : stat === "td" ? "touchdowns" : S[stat][0].replace("TDs", "touchdowns")).toLowerCase()} a game to opposing ${nba ? POSN[pl.p].toLowerCase().slice(0, -1) : pl.p}s, ranked ${dr[1]} of ${nba ? 30 : 32} (1 allows the fewest).${ar ? ` Adjusted for ${nba ? "minutes and schedule: " : "opponents faced: "}${dnum(ar[0], stat)}${nba ? " per 48 minutes" : ""}, ranked ${ar[1]}. <a href="#${lg}-defense-${pl.p.toLowerCase()}">Defense vs Position</a>` : ""}</p>` : ""}
   ${p && p.r.length > 1 ? `<h2>Every Kalshi Line</h2><div class="scroll"><table class="splits"><thead><tr><th>Line</th><th>Price</th><th>Hit rate</th><th>Hits</th><th>Edge</th></tr></thead><tbody>${p.r.map(r => { const x = rate(rows, stat, r[0]); return `<tr><td><button data-k="${r[0]}" aria-pressed="${r[0] === k}">${r[0]}+</button></td><td>${money(r[3])}</td><td>${x == null ? "–" : Math.round(x) + "%"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${hitsOf(rows, stat, r[0])} of ${rows.length}</td><td>${edgeHTML(x != null && live(r[3]) ? x - r[3] : null)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
   ${tm.length ? `<h2>With and Without Teammates</h2><p class="lede">${samplesFor(lg).all}, ${lineText(stat, k)}, games for ${esc(pl.t)} only.</p><div class="scroll"><table class="splits"><thead><tr><th>Teammate</th><th>Hit rate</th><th>Hits</th><th>Average</th></tr></thead><tbody>${tm.map(([t, m]) => `<tr><td>${esc(t)}</td>${cells(filtered(pid, stat, { ...F0(), w: "all", mates: m }), stat, k)}</tr>`).join("")}</tbody></table></div>` : ""}
@@ -339,7 +339,10 @@ const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}<
 
 /* ------------------------------------------------ router + events */
 /* ------------------------------------------------ defense vs position */
-const POSN = { QB: "Quarterbacks", RB: "Running Backs", WR: "Wide Receivers", TE: "Tight Ends" };
+const POSN = { QB: "Quarterbacks", RB: "Running Backs", WR: "Wide Receivers", TE: "Tight Ends", ALL: "All Positions", PG: "Point Guards", SG: "Shooting Guards", SF: "Small Forwards", PF: "Power Forwards", C: "Centers" };
+const POSL = { nfl: ["QB", "RB", "WR", "TE"], nba: ["PG", "SG", "SF", "PF", "C"] };
+const WINS = { nfl: { s: "This season", " 8": "Last 8 games", " 4": "Last 4 games" }, nba: { s: "This season", " 15": "Last 15 games", " 5": "Last 5 games" } };
+const soft = lg => lg === "nba" ? 21 : 23, nTeams = lg => lg === "nba" ? 30 : 32;
 // [label, position, stat, what it is]; a stat is a column, or [top, bottom, scale, decimals] for a rate. The last flag marks stats where more is worse for the offense.
 const c_ = (t, st, tip, bad) => pos => [t, pos, st, tip, bad];
 const FPX = [c_("FPTS", "fp", "Fantasy points allowed"), c_("xFPTS", "xfp", "Expected fantasy points: what an average player would score on the same chances")];
@@ -350,72 +353,119 @@ const DCOLS = {
   WR: [...FPX, ...RECV, c_("xTD", "xtd", "Expected touchdowns, from where the chances came"), c_("RZ Tgt", "rz", "Red-zone chances, from the 20 or closer"), c_("Yds/Tgt", ["rec_yds", "tgt", 1, 1], "Yards per target"), c_("Catch %", ["rec", "tgt", 100, 0], "Share of targets caught")]
 };
 DCOLS.TE = DCOLS.WR;
+const NBAC = [c_("PTS", "pts", "Points"), c_("REB", "reb", "Rebounds"), c_("AST", "ast", "Assists"), c_("3PM", "fg3", "Threes made"), c_("PRA", "pra", "Points, rebounds and assists"), c_("STL", "stl", "Steals"), c_("BLK", "blk", "Blocks"), c_("TOV", "tov", "Turnovers"), c_("FPTS", "fp", "DraftKings fantasy points")];
+for (const x of ["ALL", ...POSL.nba]) DCOLS[x] = NBAC;
+const SHOT = { all: ["All Shots", "Every field goal attempt"], rim: ["At Rim", "Within about 4 feet"], paint: ["Paint", "In the paint, beyond 4 feet"], mid: ["Mid-Range", "Twos outside the paint"], corner3: ["Corner 3", "Corner threes"], arc3: ["Above Break 3", "Threes above the corners"],
+  dunk: ["Dunk", "Dunks"], layup: ["Layup", "Layups and finger rolls"], tip: ["Tip-In", "Tip-ins and putbacks"], floater: ["Floater", "Floaters"], hook: ["Hook", "Hook shots"], catch: ["Catch & Shoot", "Standing jump shots, mostly off the catch"], pullup: ["Pull-Up", "Pull-up and running jumpers"], stepback: ["Step-Back", "Step-back jumpers"], fade: ["Fadeaway", "Fadeaway and turnaround jumpers"], drive: ["Drives", "Any shot off a drive"], transition: ["Transition", "Any shot in transition"] };
+const AREAL = ["rim", "paint", "mid", "corner3", "arc3"], TYPEL = ["dunk", "layup", "tip", "floater", "hook", "catch", "pullup", "stepback", "fade", "drive", "transition"], MINATT = 25;
 const OVER = [["Pass Yds", "QB", "pass_yds", "Passing yards"], ["Pass TD", "QB", "pass_td", "Passing touchdowns"], ["RB Rush", "RB", "rush_yds", "Rushing yards to running backs"], ["RB Rec", "RB", "rec_yds", "Receiving yards to running backs"], ["WR Rec", "WR", "rec_yds", "Receiving yards to wide receivers"], ["TE Rec", "TE", "rec_yds", "Receiving yards to tight ends"], ...["QB", "RB", "WR", "TE"].map(x => [x + " FPTS", x, "fp", "Fantasy points to " + POSN[x].toLowerCase()])];
-const V = { adj: true, w: "s", sc: "0.5", ...store.get("dvp2", {}), sort: 0, desc: true, open: "" };
+const V = { adj: true, w: "s", sc: "0.5", ...store.get("dvp2", {}), sort: 0, desc: true, open: "", att: false, beat: false };
 let fits = {};
 /* Opponent adjustment. Every game is read as: league average + how good that offense is + how giving that defense is. The two sides are solved together,
-   so a defense is credited for whom it held down, not just for how much. Offenses are pulled slightly to average (two games' worth) so September does not overreact. */
+   NBA games are first turned into production per 48 minutes at the position (240 for the whole team), and weighted by those minutes.
+   So a defense is credited for whom it held down, not just for how much. Offenses are pulled slightly to average (two games' worth) so September does not overreact. */
 function fit(lg, pos, stat) {
   return fits[lg + pos + stat] ??= (() => {
-    const { cols, rows } = D[lg].dvp[pos], i = cols.indexOf(stat) + 2, gs = D[lg].games;
-    const x = rows.filter(r => r[i] != null).map(r => ({ gi: r[0], off: r[1], def: gs[r[0]][6] === r[1] ? gs[r[0]][7] : gs[r[0]][6], y: r[i] }));
-    const mu = avg(x.map(r => r.y)) || 0, by = k => { const o = {}; x.forEach(r => (o[r[k]] ??= []).push(r)); return o; }, O = by("off"), F = by("def"), off = {}, def = {};
+    const nba = lg === "nba", base = pos === "ALL" ? 240 : 48, { cols, rows } = D[lg].dvp[pos], i = cols.indexOf(stat) + 2, gs = D[lg].games;
+    const x = rows.filter(r => r[i] != null).map(r => ({ gi: r[0], off: r[1], def: gs[r[0]][6] === r[1] ? gs[r[0]][7] : gs[r[0]][6], ...(nba ? { y: r[i] / r[2] * base, w: r[2] / base, raw: r[i] } : { y: r[i], w: 1, raw: r[i] }) }));
+    const sum = (a, f) => a.reduce((t, r) => t + f(r), 0), mu = sum(x, r => r.y * r.w) / (sum(x, r => r.w) || 1), by = k => { const o = {}; x.forEach(r => (o[r[k]] ??= []).push(r)); return o; }, O = by("off"), F = by("def"), off = {}, def = {};
     for (let n = 0; n < 60; n++) {
-      for (const t in O) off[t] = O[t].reduce((a, r) => a + r.y - mu - (def[r.def] || 0), 0) / (O[t].length + 2);
-      for (const t in F) def[t] = avg(F[t].map(r => r.y - mu - off[r.off]));
+      for (const t in O) off[t] = sum(O[t], r => r.w * (r.y - mu - (def[r.def] || 0))) / (sum(O[t], r => r.w) + 2);
+      for (const t in F) def[t] = sum(F[t], r => r.w * (r.y - mu - off[r.off])) / sum(F[t], r => r.w);
     }
     return { mu, off, F };
   })();
 }
 // average allowed over a window, as it happened (raw) and with each offense's strength taken out (adj)
 function allowed(lg, pos, stat, team, w = V.w) {
-  const one = s => { const f = fit(lg, pos, s), g = (f.F[team] || []).slice(w === "s" ? 0 : -w); return g.length ? { raw: avg(g.map(r => r.y)), adj: avg(g.map(r => r.y - f.off[r.off])) } : null; };
+  const one = s => { const f = fit(lg, pos, s), g = (f.F[team] || []).slice(w === "s" ? 0 : -w); if (!g.length) return null; const W = g.reduce((t, r) => t + r.w, 0), m = q => g.reduce((t, r) => t + r.w * q(r), 0) / W; return { raw: avg(g.map(r => r.raw)), rate: m(r => r.y), opp: m(r => f.mu + f.off[r.off]), mu: f.mu, adj: m(r => r.y - f.off[r.off]) }; };
   if (Array.isArray(stat)) { const a = one(stat[0]), b = one(stat[1]); return a && b && b.raw > 0 && b.adj > 0 ? { raw: a.raw / b.raw * stat[2], adj: a.adj / b.adj * stat[2] } : null; }
   const a = one(stat), k = 1 - V.sc, rec = { fp: "rec", xfp: "xrec" }[stat];
-  if (!a || !k || !rec || pos === "QB") return a;
+  if (lg === "nba" || !a || !k || !rec || pos === "QB") return a;
   const c = one(rec); return c && { raw: a.raw - k * c.raw, adj: a.adj - k * c.adj };
 }
 const rankOf = (vals, v, bad) => 1 + vals.filter(x => bad ? x > v + 1e-9 : x < v - 1e-9).length;      // 1 = hardest on the offense
 function dvpRank(lg, pos, stat, team) { if (!D[lg].dvp?.[pos]?.cols.includes(stat)) return null; const all = Object.keys(D[lg].teams).map(t => allowed(lg, pos, stat, t, "s")?.adj), v = allowed(lg, pos, stat, team, "s")?.adj; return v == null ? null : [v, rankOf(all.filter(x => x != null), v)]; }
-const dnum = (v, st) => v == null ? "–" : Array.isArray(st) ? v.toFixed(st[3]) : /td$|int$|sacks/.test(st) ? v.toFixed(2) : v.toFixed(1);
-const tint = k => k <= 10 ? `background:color-mix(in srgb,var(--miss) ${Math.round(46 - k * 3)}%,transparent)` : k >= 23 ? `background:color-mix(in srgb,var(--hit) ${Math.round((k - 22) * 3 + 13)}%,transparent)` : "";
+const dnum = (v, st) => v == null ? "–" : Array.isArray(st) ? v.toFixed(st[3]) : /td$|int$|sacks|^stl$|^blk$/.test(st) ? v.toFixed(2) : v.toFixed(1);
+const tint = (k, s = 23) => k <= 10 ? `background:color-mix(in srgb,var(--miss) ${Math.round(46 - k * 3)}%,transparent)` : k >= s ? `background:color-mix(in srgb,var(--hit) ${Math.round((k - s + 1) * 3 + 13)}%,transparent)` : "";
 function dvpLog(lg, pos, cols, team) {
   const gs = D[lg].games, ids = [...new Set(cols.flatMap(c => fit(lg, c[1], [].concat(c[2])[0]).F[team] || []).map(r => r.gi))].sort((a, b) => b - a), k = 1 - V.sc;
-  const val = (p, st, gi) => { const x = (fit(lg, p, st).F[team] || []).find(r => r.gi === gi); return x && [x.y, x.y - fit(lg, p, st).mu - fit(lg, p, st).off[x.off]]; };
+  const val = (p, st, gi) => { const x = (fit(lg, p, st).F[team] || []).find(r => r.gi === gi); return x && [x.raw, x.y - fit(lg, p, st).mu - fit(lg, p, st).off[x.off]]; };
   const cell = ([, p, st, , bad], gi) => {
     if (Array.isArray(st)) { const a = val(p, st[0], gi), b = val(p, st[1], gi); return `<td>${a && b && b[0] ? dnum(a[0] / b[0] * st[2], st) : "–"}</td>`; }
     let v = val(p, st, gi); if (!v) return "<td>–</td>";
-    const rec = { fp: "rec", xfp: "xrec" }[st]; if (rec && k && p !== "QB") { const c = val(p, rec, gi); v = [v[0] - k * c[0], v[1] - k * c[1]]; }
+    const rec = { fp: "rec", xfp: "xrec" }[st]; if (lg === "nfl" && rec && k && p !== "QB") { const c = val(p, rec, gi); v = [v[0] - k * c[0], v[1] - k * c[1]]; }
     return `<td class="${(bad ? -v[1] : v[1]) > 0 ? "up" : "dn"}">${/^x|^fp/.test(st) ? v[0].toFixed(1) : n1(v[0])}</td>`;
   };
-  const key = { QB: ["pass_yds"], RB: ["rush_yds", "rec_yds"], WR: ["rec_yds"], TE: ["rec_yds"] }[pos], C = D[lg].cols;
-  const best = (gi, off) => { let b = null; for (const [i, p] of Object.entries(D[lg].players)) if (p.p === pos) { const x = p.g.find(z => z[0] === gi && z[1] === off); if (x) { const y = key.reduce((a, q) => a + (x[C.indexOf(q) + 2] || 0), 0); if (!b || y > b[1]) b = [i, y, p.n]; } } return b ? `<a href="#player-${i_(b[0], key[0])}">${esc(b[2])}</a> ${b[1]}` : "–"; };
+  const key = { QB: ["pass_yds"], RB: ["rush_yds", "rec_yds"], WR: ["rec_yds"], TE: ["rec_yds"] }[pos] || ["pts"], C = D[lg].cols;
+  const best = (gi, off) => { let b = null; for (const [i, p] of Object.entries(D[lg].players)) if (p.p === pos || pos === "ALL") { const x = p.g.find(z => z[0] === gi && z[1] === off); if (x) { const y = key.reduce((a, q) => a + (x[C.indexOf(q) + 2] || 0), 0); if (!b || y > b[1]) b = [i, y, p.n]; } } return b ? `<a href="#player-${i_(b[0], key[0])}">${esc(b[2])}</a> ${b[1]}` : "–"; };
   const i_ = (i, st) => `${i}-${st}`;
-  return `<div class="scroll"><table class="dlog"><thead><tr><th>Game</th>${pos ? "<th>Top Yardage</th>" : ""}${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${ids.map(gi => { const g = gs[gi], home = g[7] === team, off = home ? g[6] : g[7]; return `<tr><td>Wk ${g[1]} ${home ? "vs" : "at"} ${off}</td>${pos ? `<td>${best(gi, off)}</td>` : ""}${cols.map(c => cell(c, gi)).join("")}</tr>`; }).join("")}</tbody></table></div>`;
+  return `<div class="scroll"><table class="dlog"><thead><tr><th>Game</th>${pos ? `<th>${lg === "nba" ? "Top Scorer" : "Top Yardage"}</th>` : ""}${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${ids.map(gi => { const g = gs[gi], home = g[7] === team, off = home ? g[6] : g[7]; return `<tr><td>${g[1] == null ? shortDate(g[3]) : "Wk " + g[1]} ${home ? "vs" : "at"} ${off}</td>${pos ? `<td>${best(gi, off)}</td>` : ""}${cols.map(c => cell(c, gi)).join("")}</tr>`; }).join("")}</tbody></table></div>`;
 }
-function defensePage(lg, sub_) {
-  const pos = POSN[sub_?.toUpperCase()] ? sub_.toUpperCase() : "", cols = pos ? DCOLS[pos].map(f => f(pos)) : OVER; if (V.sort >= cols.length) V.sort = 0;
-  if (V.pos !== pos) { V.pos = pos; V.sort = 0; V.desc = true; }
-  const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === String(v) ? " selected" : ""}>${t}</option>`).join("");
+const shotVal = (pos, cat, t, w = V.w) => D.nba.shots?.[pos]?.[cat]?.[String(w).trim()]?.[t];      // [adjusted FG%, actual FG%, adjusted attempts, actual attempts, attempts counted]
+function shotRank(pos, cat, t, w, i) { const v = shotVal(pos, cat, t, w); if (!v || v[i] == null || v[4] < MINATT) return null; return rankOf(Object.keys(D.nba.teams).map(x => shotVal(pos, cat, x, w)).filter(x => x && x[i] != null && x[4] >= MINATT).map(x => x[i]), v[i]); }
+/* half court, seen from above with the rim at the top; cell(area) gives {k: rank, t: big text, s: small text} */
+function court(cell, label) {
+  const A = Object.fromEntries(AREAL.map(a => [a, cell(a)])), f = k => k == null ? "#262626" : k <= 10 ? `color-mix(in srgb,var(--miss) ${62 - k * 4}%,#262626)` : k >= 21 ? `color-mix(in srgb,var(--hit) ${(k - 20) * 4 + 18}%,#262626)` : "#262626";
+  const t = (a, x, y, c = "middle") => `<text x="${x}" y="${y}" text-anchor="${c}"><tspan class="n">${A[a].t}</tspan><tspan x="${x}" dy="15">${A[a].s}</tspan></text>`;
+  return `<svg class="court" viewBox="0 0 500 380" role="img" aria-label="${esc(label)}: ${AREAL.map(a => `${SHOT[a][0]} ${A[a].t}, ${A[a].s}`).join("; ")}">
+  <rect width="500" height="380" style="fill:${f(A.arc3.k)}"/><path d="M0 0H30V140H0ZM470 0H500V140H470Z" style="fill:${f(A.corner3.k)}"/>
+  <path d="M30 0V140A237 237 0 0 0 470 140V0Z" style="fill:${f(A.mid.k)}"/><rect x="170" width="160" height="190" style="fill:${f(A.paint.k)}"/><path d="M196 0V52A54 54 0 0 0 304 52V0Z" style="fill:${f(A.rim.k)}"/>
+  <g class="ln_"><path d="M0 140H30M470 140H500M30 0V140A237 237 0 0 0 470 140V0M170 0V190H330V0M196 0V52A54 54 0 0 0 304 52V0"/><path d="M190 190A60 60 0 0 0 310 190M220 40H280"/><circle cx="250" cy="52" r="8"/></g>
+  ${t("rim", 250, 80)}${t("paint", 250, 146)}${t("mid", 100, 130)}${t("arc3", 250, 330)}<g class="cn">${t("corner3", 38, 24, "start")}</g></svg>`;
+}
+function shotDetail(pos, t) {
+  const rows = l => l.map(c => { const v = shotVal(pos, c, t), g = D.nba.shots[pos]?.[c]?.lg; if (!v) return ""; const k = shotRank(pos, c, t, V.w, 0), q = shotRank(pos, c, t, V.w, 2); return `<tr><td title="${esc(SHOT[c][1])}">${SHOT[c][0]}</td><td style="${k ? tint(k, 21) : ""}">${v[0] == null ? "–" : v[0].toFixed(1) + "%"}<small>${k ?? "–"}</small></td><td>${v[1] == null ? "–" : v[1].toFixed(1) + "%"}</td><td>${g[0].toFixed(1)}%</td><td style="${q ? tint(q, 21) : ""}">${v[2].toFixed(1)}<small>${q ?? "–"}</small></td><td>${v[3].toFixed(1)}</td><td>${g[1].toFixed(1)}</td></tr>`; }).join("");
+  const T = (h, l) => `<div class="scroll"><table class="dt"><thead><tr><th>${h}</th><th>Adj. FG%</th><th>Actual</th><th>NBA</th><th>Adj. Att</th><th>Actual</th><th>NBA</th></tr></thead><tbody>${rows(l)}</tbody></table></div>`;
+  return `<div class="shots"><div>${court(a => { const v = shotVal(pos, a, t), k = shotRank(pos, a, t, V.w, 0); return { k, t: v && v[0] != null ? Math.round(v[0]) + "%" : "–", s: k ? "Rank " + k : "Few shots" }; }, D.nba.teams[t] + " shooting allowed by area")}<p class="lede">Adjusted FG% allowed by area. Green areas are where shots fall against them.</p></div>${T("Shot Area", ["all", ...AREAL])}</div>${T("Shot Type", TYPEL)}`;
+}
+function defensePage(lg, sub_, view) {
+  const nba = lg === "nba", list = POSL[lg], up = sub_?.toUpperCase(), pos = list.includes(up) ? up : nba ? "ALL" : "", shots = nba && D.nba.shots && (view === "areas" || view === "types") ? view : "";
+  const cols = shots ? ["all", ...(shots === "areas" ? AREAL : TYPEL)].map(c => [SHOT[c][0], pos, c, SHOT[c][1]]) : pos ? DCOLS[pos].map(f => f(pos)).filter(c => !(nba && V.beat) || D.nba.beat[pos][c[2]]) : OVER, id = lg + pos + shots;
+  if (V.pos !== id) { if (!V.pos?.startsWith(lg)) V.open = ""; V.pos = id; V.sort = 0; V.desc = true; } if (V.sort >= cols.length) V.sort = 0;
+  if (!Object.keys(WINS[lg]).some(k => k.trim() === String(V.w).trim())) V.w = "s";
+  const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k.trim() === String(v).trim() ? " selected" : ""}>${t}</option>`).join(""), link = (p, v) => `#${lg}-defense${p || v ? "-" + (p || "all").toLowerCase() : ""}${v ? "-" + v : ""}`, cur = x => x ? ' aria-current="page"' : "";
+  const tog = (k, t, on) => `<button class="tog" data-dv="${k}" aria-pressed="${on}">${t}</button>`, sel = `<select id="v-w" aria-label="Games counted">${opt(WINS[lg], V.w)}</select>`;
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Defense vs Position</h1>${sub(lg, 2)}</div><div class="board dvp">
-  <nav class="pills scroll" aria-label="Position"><a href="#${lg}-defense"${pos ? "" : ' aria-current="page"'}>Overview</a>${Object.keys(POSN).map(p => `<a href="#${lg}-defense-${p.toLowerCase()}"${p === pos ? ' aria-current="page"' : ""}>${p}</a>`).join("")}</nav>
-  <div class="ctl scroll"><button class="tog" data-dv="adj" aria-pressed="${V.adj}">Adjusted for Opponent</button><select id="v-w" aria-label="Games counted">${opt({ s: "This season", 8: "Last 8 games", 4: "Last 4 games" }, V.w)}</select><select id="v-sc" aria-label="Fantasy scoring">${opt({ "0.5": "Half PPR", "1.0": "PPR", "0.0": "Standard" }, V.sc)}</select></div>
+  <nav class="pills scroll" aria-label="Position"><a href="${link("", shots)}"${cur(!pos || pos === "ALL")}>${nba ? "All" : "Overview"}</a>${list.map(p => `<a href="${link(p, shots)}"${cur(p === pos)}>${p}</a>`).join("")}</nav>
+  ${nba && D.nba.shots ? `<nav class="pills scroll" aria-label="What to show" style="margin-top:12px">${[["", "Stats"], ["areas", "Shot Areas"], ["types", "Shot Types"]].map(([v, t]) => `<a href="${link(pos === "ALL" ? "" : pos, v)}"${cur(v === shots)}>${t}</a>`).join("")}</nav>` : ""}
+  <div class="ctl scroll">${tog("adj", nba ? "Adjusted" : "Adjusted for Opponent", V.adj && !(nba && !shots && V.beat))}${nba && !shots ? tog("raw", "Per Game", !V.adj && !V.beat) + tog("beat", "Beat Average", V.beat) : ""}${shots ? `<select id="v-att" aria-label="What to measure">${opt({ "": "FG% allowed", "1": "Attempts allowed" }, V.att ? "1" : "")}</select>` : ""}${sel}${nba ? "" : `<select id="v-sc" aria-label="Fantasy scoring">${opt({ "0.5": "Half PPR", "1.0": "PPR", "0.0": "Standard" }, V.sc)}</select>`}</div>
   <div id="dv"></div></div></div>`;
   redraw = () => {
-    const teams = Object.keys(D[lg].teams), m = V.adj ? "adj" : "raw", data = Object.fromEntries(teams.map(t => [t, cols.map(c => allowed(lg, c[1], c[2], t)?.[m] ?? null)]));
-    const vals = cols.map((c, i) => teams.map(t => data[t][i]).filter(v => v != null));
+    for (const b of document.querySelectorAll("[data-dv]")) b.setAttribute("aria-pressed", { adj: V.adj && !(nba && !shots && V.beat), raw: !V.adj && !V.beat, beat: V.beat }[b.dataset.dv]);
+    const teams = Object.keys(D[lg].teams), m = V.adj ? "adj" : "raw", beat = nba && !shots && V.beat, si = V.att ? V.adj ? 2 : 3 : V.adj ? 0 : 1, N = nTeams(lg), w = String(V.w).trim();
+    const get = (t, c) => { if (shots) { const v = shotVal(pos, c[2], t); return v && v[4] >= MINATT ? v[si] : null; } if (beat) { const v = D.nba.beat[pos][c[2]]?.[t]?.[w]; return v && v[1] >= 10 ? v[0] / v[1] * 100 : null; } return allowed(lg, c[1], c[2], t)?.[m] ?? null; };
+    const show = (v, c) => shots ? V.att ? v.toFixed(1) : v.toFixed(1) + "%" : beat ? Math.round(v) + "%" : dnum(v, c[2]);
+    const data = Object.fromEntries(teams.map(t => [t, cols.map(c => get(t, c))])), vals = cols.map((c, i) => teams.map(t => data[t][i]).filter(v => v != null));
     const val = t => V.sort < 0 ? null : data[t][V.sort], order = teams.sort((a, b) => V.sort < 0 ? (V.desc ? 1 : -1) * D[lg].teams[a].localeCompare(D[lg].teams[b]) : (val(a) == null) - (val(b) == null) || (V.desc ? -1 : 1) * (val(a) - val(b)));
     const th = (i, t, tip) => `<th aria-sort="${V.sort === i ? V.desc && i >= 0 ? "descending" : "ascending" : "none"}"><button data-ds="${i}" title="${esc(tip)}">${t}${V.sort === i ? (V.desc !== i < 0 ? " ↓" : " ↑") : ""}</button></th>`;
+    const who = pos === "ALL" ? "all players" : pos ? POSN[pos].toLowerCase() : "", per = pos === "ALL" ? "per 48-minute game" : "per 48 minutes at the position";
+    const text = !nba ? `${pos ? `What each defense allows per game to all ${who} on a team combined.` : "What each defense allows per game."} ${V.adj ? "Adjusted for the offenses faced: holding a strong offense to its average counts for more than holding a weak one." : "Actual averages, with no adjustment for who they played."}`
+      : shots ? V.att ? `Shots each defense allows to ${who} ${per}. ${V.adj ? "Adjusted for how often the offenses they faced usually take that shot." : "Actual, with no adjustment for who they played."}` : `How often ${who} make each shot against each defense. ${V.adj ? "Adjusted for who took the shots: each shooter’s own accuracy on that shot against everyone else is taken into account." : "Actual percentages, with no adjustment for who took the shots."} Blank means fewer than ${MINATT} shots.`
+      : beat ? `How often ${who} beat their own season average against each defense. Counts players who average 15 or more minutes. Around ${Math.round(avg(vals[0]))}% is normal for ${cols[0][0]}, since a few big games lift averages. Blank means fewer than 10 games.`
+      : V.adj ? `What each defense allows to ${who} ${per}, measured against what those offenses usually produce. It rates the defense, not its schedule or how many minutes the position played.` : `What each defense actually allows to ${who} per game, all players combined, with no adjustment.`;
     const x = $("#dv .scroll")?.scrollLeft || 0;
-    $("#dv").innerHTML = `<p class="lede">${pos ? `What each defense allows per game to all ${POSN[pos].toLowerCase()} on a team combined.` : "What each defense allows per game."} ${V.adj ? "Adjusted for the offenses faced: holding a strong offense to its average counts for more than holding a weak one." : "Actual averages, with no adjustment for who they played."} The small number is the rank: 32 (green) is the easiest matchup, 1 (red) the hardest. Tap a team for its games.</p>
+    $("#dv").innerHTML = `<p class="lede">${text} The small number is the rank: ${N} (green) is the easiest matchup, 1 (red) the hardest. Tap a team for ${shots ? "its shot chart" : "its games"}.</p>
     <div class="scroll"><table class="dt"><thead><tr>${th(-1, "Defense", "Sort by team")}<th>Next</th>${cols.map((c, i) => th(i, c[0], c[3])).join("")}</tr></thead><tbody>${order.map(t => {
       const T_ = Object.values(TEAMS).find(z => z.lg === lg && z.t.ab === t), nx = T_?.g.filter(g => g.state !== "post").sort((a, b) => a.utc < b.utc ? -1 : 1)[0], home = nx && nx.home.ab === t, open = V.open === t;
-      return `<tr class="${open ? "on" : ""}"><td><button data-do="${t}" aria-expanded="${open}">${T_ ? logo(lg, T_.t, 26) : ""}<span class="fn">${esc(D[lg].teams[t])}</span><span class="sn">${t}</span></button></td><td>${nx ? `<a href="#game-${nx.id}">${home ? "vs" : "at"} ${esc(home ? nx.away.ab : nx.home.ab)}</a>` : "–"}</td>${cols.map((c, i) => { const v = data[t][i]; if (v == null) return "<td>–</td>"; const k = rankOf(vals[i], v, c[4]); return `<td style="${tint(k)}">${dnum(v, c[2])}<small>${k}</small></td>`; }).join("")}</tr>${open ? `<tr class="dx"><td colspan="${cols.length + 2}"><div><p class="lede">${note(lg, pos || "RB", cols[Math.max(V.sort, 0)], t)} Actual totals below. Green means more than that offense usually gets, red means less.</p>${dvpLog(lg, pos, cols, t)}</div></td></tr>` : ""}`; }).join("")}</tbody></table></div>`;
+      const inside = () => shots ? shotDetail(pos, t) : `<p class="lede">${note(lg, pos || "RB", cols[Math.max(V.sort, 0)], t)} Actual totals below. Green means more than that offense usually gets${nba ? " for the minutes played" : ""}, red means less.</p>${dvpLog(lg, pos, cols, t)}`;
+      return `<tr class="${open ? "on" : ""}"><td><button data-do="${t}" aria-expanded="${open}">${T_ ? logo(lg, T_.t, 26) : ""}<span class="fn">${esc(D[lg].teams[t])}</span><span class="sn">${t}</span></button></td><td>${nx ? `<a href="#game-${nx.id}">${home ? "vs" : "at"} ${esc(home ? nx.away.ab : nx.home.ab)}</a>` : "–"}</td>${cols.map((c, i) => { const v = data[t][i]; if (v == null) return "<td>–</td>"; const k = rankOf(vals[i], v, c[4]); return `<td style="${tint(k, soft(lg))}">${show(v, c)}<small>${k}</small></td>`; }).join("")}</tr>${open ? `<tr class="dx"><td colspan="${cols.length + 2}"><div>${inside()}</div></td></tr>` : ""}`; }).join("")}</tbody></table></div>`;
     $("#dv .scroll").scrollLeft = x;
   };
   redraw();
 }
+/* a player's own shots beside what the opponent gives up there */
+function shotMatch(pid, pl, opp) {
+  if (!D.nba.shots || !pl.s) return ""; const at = c => pl.s[D.nba.shotcats.indexOf(c)], tot = at("all")[0]; if (tot < 30) return "";
+  const pct = c => at(c)[0] / tot * 100, k = c => shotRank("ALL", c, opp.ab, "s", 0);
+  const row = c => { const [a, m] = at(c), v = shotVal("ALL", c, opp.ab, "s"), r = k(c), q = shotRank("ALL", c, opp.ab, "s", 2); return `<tr><td title="${esc(SHOT[c][1])}">${SHOT[c][0]}</td><td>${Math.round(pct(c))}%</td><td>${a >= 10 ? (m / a * 100).toFixed(1) + "%" : "–"}</td><td style="${r ? tint(r, 21) : ""}">${v && v[0] != null ? v[0].toFixed(1) + "%" : "–"}<small>${r ?? "–"}</small></td><td style="${q ? tint(q, 21) : ""}">${v ? v[2].toFixed(1) : "–"}<small>${q ?? "–"}</small></td></tr>`; };
+  const by = l => l.filter(c => at(c)[0]).sort((a, b) => at(b)[0] - at(a)[0]), T = (h, l) => `<div class="scroll"><table class="splits dt"><thead><tr><th>${h}</th><th>Share</th><th>FG%</th><th>Opp FG%</th><th>Opp Att</th></tr></thead><tbody>${by(l).map(row).join("")}</tbody></table></div>`;
+  return `<h2>Shot Profile vs ${esc(opp.name)}</h2><p class="lede">Where ${esc(pl.n)} shoots from this season, next to how ${esc(opp.full)} defend those shots against all players. Opp FG% and Opp Att are what the defense allows per game, adjusted for the shooters and offenses faced, with the rank beside them.</p>
+  <div class="shots">${court(a => ({ k: k(a), t: Math.round(pct(a)) + "%", s: k(a) ? "Rank " + k(a) : "" }), `Share of ${pl.n}'s shots by area and the defense's rank there`)}${T("Shot Area", AREAL)}</div><p class="lede">On the court: share of ${esc(pl.n)}’s shots, and the defense’s rank in that area (green is easier).</p>${T("Shot Type", TYPEL)}<p class="lede" style="margin-top:8px">Drives and Transition overlap the other shot types.</p>`;
+}
 function note(lg, pos, c, t) {
+  if (lg === "nba") { const v = allowed(lg, c[1], c[2], t); if (!v) return ""; const f = x => dnum(x, c[2]), d = v.rate - v.opp, all = pos === "ALL";
+    return `${esc(D.nba.teams[t])}, ${esc(c[3])}: they allow ${f(v.raw)} a game${all ? "" : ` to ${POSN[pos].toLowerCase()}`}, which is ${f(v.rate)} per 48 minutes. Those offenses usually get ${f(v.opp)}, so that is ${f(Math.abs(d))} ${d < 0 ? "less" : "more"} than usual. Added to the NBA average of ${f(v.mu)}, the adjusted number is ${f(v.adj)}.`; }
   const v = allowed(lg, c[1], c[2], t); if (!v) return ""; const d = v.adj - v.raw, same = Math.abs(d) < Math.abs(v.raw) * .02;
   return `${esc(D[lg].teams[t])}, ${esc(c[3].split(":")[0].toLowerCase())}: ${dnum(v.raw, c[2])} actual, ${dnum(v.adj, c[2])} adjusted. ${same ? "Their schedule has been about average." : d > 0 ? "The offenses they faced are weaker than average here, so the adjustment raises it." : "The offenses they faced are stronger than average here, so the adjustment lowers it."}`;
 }
@@ -431,25 +481,25 @@ function propRank(lg, pos, s, team) {
 /* The opponent's side of a prop, on the player's page */
 function matchup(lg, pid, pl, stat, k, opp) {
   const pos = pl.p, C = D[lg].cols, gs = D[lg].games; if (!D[lg].dvp?.[pos] || !D[lg].teams[opp.ab]) return "";
-  const hot = propStats(pos, stat), teams = Object.keys(D[lg].teams), has = c => hot.some(h => c[2] === h) || (stat === "td" && /_td$|^rz$/.test(c[2]) && c[2] !== "pass_td");
+  const hot = propStats(pos, stat), teams = Object.keys(D[lg].teams), nba = lg === "nba", has = c => hot.some(h => c[2] === h) || (stat === "td" && /_td$|^rz$/.test(c[2]) && c[2] !== "pass_td");
   const row = c => {
-    const st = c[2], all = teams.map(t => allowed(lg, pos, st, t, "s")).filter(Boolean), v = allowed(lg, pos, st, opp.ab, "s"), l4 = allowed(lg, pos, st, opp.ab, 4); if (!v) return "";
+    const st = c[2], all = teams.map(t => allowed(lg, pos, st, t, "s")).filter(Boolean), v = allowed(lg, pos, st, opp.ab, "s"), l4 = allowed(lg, pos, st, opp.ab, nba ? 15 : 4); if (!v) return "";
     const rk = rankOf(all.map(x => x.adj), v.adj, c[4]);
-    return `<tr class="${has(c) ? "hot" : ""}"><td title="${esc(c[3])}">${c[0]}</td><td style="${tint(rk)}">${dnum(v.adj, st)}</td><td style="${tint(rk)}">${rk}</td><td>${dnum(v.raw, st)}</td><td>${l4 ? dnum(l4.adj, st) : "–"}</td><td>${dnum(avg(all.map(x => x.raw)), st)}</td></tr>`;
+    return `<tr class="${has(c) ? "hot" : ""}"><td title="${esc(c[3])}">${c[0]}</td><td style="${tint(rk, soft(lg))}">${dnum(v.adj, st)}</td><td style="${tint(rk, soft(lg))}">${rk}</td><td>${dnum(v.raw, st)}</td><td>${l4 ? dnum(l4.adj, st) : "–"}</td><td>${dnum(avg(all.map(x => x.adj)), st)}</td></tr>`;
   };
   const cols = DCOLS[pos].map(f => f(pos)), order = [...cols.filter(has), ...cols.filter(c => !has(c))];
   // who led that position against them lately, by workload, so the pick does not depend on who had a big game
-  const use = { QB: ["pass_att"], RB: ["rush_att", "tgt"], WR: ["tgt"], TE: ["tgt"] }[pos].map(x => C.indexOf(x) + 2), many = pos === "WR" ? 2 : 1, load_ = x => use.reduce((a, i) => a + (x[i] || 0), 0);
-  const recent = (fit(lg, pos, D[lg].dvp[pos].cols[0]).F[opp.ab] || []).slice(-5).reverse(), faced = [];
+  const use = ({ QB: ["pass_att"], RB: ["rush_att", "tgt"], WR: ["tgt"], TE: ["tgt"] }[pos] || ["min"]).map(x => C.indexOf(x) + 2), many = pos === "WR" ? 2 : 1, load_ = x => use.reduce((a, i) => a + (x[i] || 0), 0);
+  const recent = (fit(lg, pos, D[lg].dvp[pos].cols[nba ? 1 : 0]).F[opp.ab] || []).slice(-5).reverse(), faced = [];
   for (const q of recent) {
     const l = Object.entries(D[lg].players).filter(([i, x]) => x.p === pos).map(([i, x]) => [i, x, x.g.find(z => z[0] === q.gi && z[1] === q.off)]).filter(x => x[2] && load_(x[2])).sort((a, b) => load_(b[2]) - load_(a[2])).slice(0, many);
     for (const [i] of l) { const log = gameLog(i), me = log.find(z => z.gi === q.gi), sea = log.filter(z => z.season === D[lg].season); if (me) faced.push([i, me, avg(sea.map(z => z[stat]))]); }
   }
-  const hit = faced.filter(f => f[1][stat] >= k).length, what = { QB: "starting QB", RB: "lead RB", WR: "top two WRs", TE: "top TE" }[pos];
-  return `<h2>Matchup: ${esc(opp.full)} vs ${pos}s</h2><p class="lede">What they allow per game to all ${POSN[pos].toLowerCase()} on a team combined this season. Rank 32 (green) is the easiest matchup, 1 (red) the hardest. Fantasy points are ${{ 1: "PPR", .5: "half PPR", 0: "standard" }[+V.sc]}. <a href="#${lg}-defense-${pos.toLowerCase()}">See all defenses</a></p>
-  <div class="scroll"><table class="splits mu"><thead><tr><th>Stat</th><th>Adjusted</th><th>Rank</th><th>Actual</th><th>Last 4</th><th>NFL Avg</th></tr></thead><tbody>${order.map(row).join("")}</tbody></table></div>
-  <p class="lede" style="margin-top:8px">Adjusted and Last 4 account for the offenses faced.</p>
-  ${faced.length ? `<h2>Recent ${pos}s vs ${esc(opp.name)}</h2><p class="lede">The ${what} by workload in each of their last ${recent.length} games. ${hit} of ${faced.length} reached ${stat === "td" ? "the end zone" + (k > 1 ? ` ${k}+ times` : "") : lineText(stat, k).toLowerCase()}.</p><div class="scroll"><table class="splits"><thead><tr><th>Player</th><th>Game</th><th>${stat === "td" ? "TDs" : S[stat][0]}</th><th>Season Avg</th></tr></thead><tbody>${faced.map(([i, z, a]) => `<tr><td><a href="#player-${i}-${slug(stat)}">${esc(D[lg].players[i].n)}</a></td><td>${esc(z.team)} ${when(z).replace("wk ", "W")}</td><td class="${z[stat] >= k ? "up" : "dn"}">${z[stat]}</td><td>${n1(a)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  const hit = faced.filter(f => f[1][stat] >= k).length, what = { QB: "starting QB", RB: "lead RB", WR: "top two WRs", TE: "top TE" }[pos] || pos + " who played the most";
+  return `<h2>Matchup: ${esc(opp.full)} vs ${pos}s</h2><p class="lede">${nba ? `What they allow to ${POSN[pos].toLowerCase()} this season.` : `What they allow per game to all ${POSN[pos].toLowerCase()} on a team combined this season.`} Rank ${nTeams(lg)} (green) is the easiest matchup, 1 (red) the hardest. ${nba ? "" : `Fantasy points are ${{ 1: "PPR", .5: "half PPR", 0: "standard" }[+V.sc]}. `}<a href="#${lg}-defense-${pos.toLowerCase()}">See all defenses</a></p>
+  <div class="scroll"><table class="splits mu"><thead><tr><th>Stat</th><th>Adjusted</th><th>Rank</th><th>${nba ? "Per Game" : "Actual"}</th><th>Last ${nba ? 15 : 4}</th><th>${nba ? "NBA" : "NFL"} Avg</th></tr></thead><tbody>${order.map(row).join("")}</tbody></table></div>
+  <p class="lede" style="margin-top:8px">${nba ? "Adjusted, Last 15 and NBA Avg are per 48 minutes at the position. Adjusted and Last 15 also account for the offenses faced." : "Adjusted and Last 4 account for the offenses faced."}</p>${nba ? shotMatch(pid, pl, opp) : ""}
+  ${faced.length ? `<h2>Recent ${pos}s vs ${esc(opp.name)}</h2><p class="lede">The ${what}${nba ? "" : " by workload"} in each of their last ${recent.length} games. ${hit} of ${faced.length} reached ${stat === "td" ? "the end zone" + (k > 1 ? ` ${k}+ times` : "") : lineText(stat, k).toLowerCase()}.</p><div class="scroll"><table class="splits"><thead><tr><th>Player</th><th>Game</th><th>${stat === "td" ? "TDs" : S[stat][0]}</th><th>Season Avg</th></tr></thead><tbody>${faced.map(([i, z, a]) => `<tr><td><a href="#player-${i}-${slug(stat)}">${esc(D[lg].players[i].n)}</a></td><td>${esc(z.team)} ${when(z).replace("wk ", "W")}</td><td class="${z[stat] >= k ? "up" : "dn"}">${z[stat]}</td><td>${n1(a)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
 }
 
 let last = null;
@@ -458,7 +508,7 @@ function route() {
   const h = location.hash.slice(1), a = h.split("-"); let lg; redraw = () => {};
   if (a[0] === "game") { lg = G[a[1]]?.lg; gamePage(a[1]); }
   else if (a[0] === "player") { const m = h.match(/^player-(\d+(?:-\d+)?)-?([a-z].*)?$/); const pid = m?.[1]; lg = person(pid) ? lgOf(pid) : "nfl"; playerPage(pid, m?.[2]); }
-  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
+  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
   $("#leagues").innerHTML = D.leagues.map(([k, n]) => { const c = count(k, today()); return `<a href="#${k}"${k === lg ? ' aria-current="page"' : ""}>${n}${c ? `<small>${c}<span class="vh"> games today</span></small>` : ""}</a>`; }).join("");
   const old = (Date.now() - new Date(D.built)) / 36e5;
   $("#stamp").innerHTML = `Odds as of ${new Date(D.built).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${old > 6 ? ` <b>(${Math.round(old)} hours old, run the build again for current prices)</b>` : ""}. NFL stats through ${dayName(D.nfl.through, { month: "short", day: "numeric" })}, NBA through ${dayName(D.nba.through, { month: "short", day: "numeric" })}.`;
@@ -466,14 +516,18 @@ function route() {
   last = h;
 }
 const rerender = () => { const y = scrollY; route(); scrollTo(0, y); };
-const saveV = () => { store.set("dvp2", { adj: V.adj, w: V.w, sc: V.sc }); redraw(); };
+const saveV = () => { store.set("dvp2", { adj: V.adj, w: V.w, sc: V.sc, att: V.att, beat: V.beat }); redraw(); };
 const saveB = () => { store.set("board", B); redraw(); };
 app.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if ("day" in d) { pick[location.hash.slice(1).split("-")[0] in CATS || LG().includes(location.hash.slice(1)) ? location.hash.slice(1).split("-")[0] : defaultLeague()] = d.day; rerender(); }
   else if ("cbb" in d) { cbbf = d.cbb; rerender(); }
   else if ("game" in d) { bgame = d.game; const x = $(".gchips").scrollLeft; rerender(); $(".gchips").scrollLeft = x; }
-  else if ("dv" in d) { V.adj = !V.adj; b.setAttribute("aria-pressed", V.adj); saveV(); }
+  else if ("dv" in d) {
+    const k = d.dv, nbaStats = !!$('[data-dv="raw"]');
+    if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
+    if (nbaStats) { V.sort = 0; rerender(); } saveV();
+  }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }
   else if ("do" in d) { V.open = V.open === d.do ? "" : d.do; redraw(); $(`[data-do="${d.do}"]`)?.focus({ preventScroll: true }); }
   else if ("cat" in d) { gcat = d.cat; redraw(); }
@@ -493,7 +547,7 @@ app.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "b-q") { bq = value; redraw(); const q = $("#b-q"); q.focus(); q.setSelectionRange(bq.length, bq.length); }
   else if (id === "k") { if (value !== "" && +value >= 0) { K.k = Math.round(+value); redraw(); } }
-  else if (id.startsWith("v-")) { V[id.slice(2)] = value; saveV(); }
+  else if (id.startsWith("v-")) { V[id.slice(2)] = value.trim(); if (id === "v-att") V.sort = 0; saveV(); }
   else if (id.startsWith("b-")) { B[id.slice(2)] = value; saveB(); }
   else if (id === "mateadd") { const i = value.trim(); if (i) F.mates = { ...F.mates, [i]: "without" }; e.target.value = ""; redraw(); }
   else if (id.startsWith("f-")) { F[id.slice(2)] = value.trim(); redraw(); }

@@ -131,3 +131,7 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 .sub a{white-space:nowrap}@media(max-width:480px){.sub{gap:16px}.sub a{font-size:14px}}
 .mu .hot td:first-child{color:#fff;font-weight:800;box-shadow:inset 3px 0 var(--signal);padding-left:10px}.mu td:first-child{padding-left:10px}.mu td:not(:first-child){font-variant-numeric:tabular-nums}.pp .lede a,.splits td a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#777}
 @media(max-width:560px){.board .who p:last-child{white-space:normal}}
+
+.shots{display:grid;grid-template-columns:minmax(260px,400px) minmax(0,1fr);gap:20px;align-items:center;margin:8px 0 14px}@media(max-width:800px){.shots{grid-template-columns:minmax(0,1fr)}}
+.court{width:100%;height:auto;border-radius:10px;display:block}.court .ln_{fill:none;stroke:#8a8a8a;stroke-width:2}.court text{fill:#fff;font-size:14px}.court .n{font-size:22px;font-weight:800}.court .cn text{font-size:14px}.dx .dt>*>tr:not(.dx)>:first-child{background:var(--b1)}.splits.dt td:first-child{font-weight:600}
+.pp .shots{grid-template-columns:minmax(230px,320px) minmax(0,1fr)}@media(max-width:800px){.pp .shots{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){.pp .splits.dt td,.pp .splits.dt th{padding-inline:4px;font-size:13.5px}.pp .splits.dt td small{width:17px}}

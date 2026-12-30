@@ -35,7 +35,7 @@ Actions tab. To restart, enable it and press "Run workflow".
 - **Favorite / underdog**: closing spread from nflverse for past games.
 - **Defense ranks**: per-game average allowed to that position over the whole regular season, 1 = fewest.
 
-NBA covers this season and last. ESPN has no spreads for October and November 2025, so those games drop out when
+NBA props cover this season and last. ESPN has no spreads for October and November 2025, so those games drop out when
 filtering by favorite, underdog or total.
 
 ## Ruled-out teammates (NBA)
@@ -61,3 +61,15 @@ filtering by favorite, underdog or total.
 - Player pages show the opponent's numbers for that position, and how the players with the biggest workload (attempts, carries
   plus targets, or targets) did in its last five games. Def Rank in the prop lists is the season-long adjusted rank for that
   stat; Anytime TD uses expected touchdowns (rushing touchdowns for quarterbacks).
+
+## Defense vs Position (NBA)
+
+- **Positions**: the slot where a player sits highest on his team's ESPN depth chart today, applied to all of his games.
+- **Adjusted** stats: production per 48 minutes at the position (240 for all players), minus what those offenses usually produce,
+  plus the league average. Offenses and defenses are solved together, weighted by minutes. **Per Game** is the actual total.
+- **Beat Average**: how often players averaging 15+ minutes beat their average from their other games, in games of 10+ minutes.
+- **Shots** come from ESPN play by play (sportsdataverse), leaving out heaves. At Rim is within 4.5 feet, Paint is the rest of the lane,
+  Corner 3 is within 8.75 feet of the rim's depth. Shot types come from the play description; Drives and Transition overlap them.
+- **Adjusted FG%** = league rate + (actual - expected). Expected uses each shooter's rate on that shot against every other team,
+  pulled toward the position's average by 50 shots. Fewer than 25 shots shows no rank.
+- FPTS is DraftKings scoring without the double-double bonus. Regular season only. Rank 30 is the easiest matchup, 1 the hardest.
