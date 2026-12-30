@@ -152,3 +152,17 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 @media(min-width:760px){.full .nm{display:grid;grid-template-columns:1fr 1fr;column-gap:44px}.full .nm p{grid-column:1/-1}}
 /* win price after the team's own injury news; on the favorite's inverted tile the two shades swap */
 .odd.iup{color:light-dark(#0a7a3d,#66d694)}.odd.idn{color:light-dark(#d5001f,#ff6b74)}.odd.fav.iup{color:light-dark(#66d694,#0a7a3d)}.odd.fav.idn{color:light-dark(#ff8272,#c2001c)}
+
+/* implied fantasy points */
+.zz{max-width:760px}.zf label,.zl{display:block;font-size:14px;color:var(--bm)}.zf>div{display:flex;gap:8px;margin-top:4px}.zf input{flex:1;min-height:44px}.zf .go{background:#fff;color:#111;font-weight:650;border-radius:8px;padding:0 16px;white-space:nowrap}
+.zl{margin-top:14px}.zl select{display:block;width:100%;margin-top:4px;min-height:44px}.zm{margin-top:14px}.zz>.lede{margin-top:16px}
+.zt{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-top:22px}.zt h2{font-size:24px;overflow-wrap:anywhere}.zt p,.zb small{color:var(--bm);font-size:14px}.zb{text-align:right;flex:none}.zb b{display:block;font-size:36px;line-height:1;font-weight:750;color:var(--hit)}.zb small{display:block}
+.zv{margin-top:12px;padding:10px 12px;background:var(--b1);border-radius:8px;font-size:15px}
+.zc h3{font-size:15px;margin:20px 0 6px}.zr{display:grid;grid-template-columns:42px 46px minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--b2)}
+.slot{border-radius:6px;font-size:13px;font-weight:700;text-align:center;padding:7px 0;background:#2b2b2b;color:#c9c9c9}.s-qb{background:#4a1c30;color:#ff7aa8}.s-rb{background:#123f33;color:#4fe0b0}.s-wr{background:#143a56;color:#6cc3ff}.s-te{background:#4d3312;color:#ffb65c}.s-k{background:#372a57;color:#c3a4ff}.s-def{background:#46321f;color:#e8b48a}.s-flex,.s-super_flex,.s-rec_flex,.s-wrrb_flex{background:#3a3f12;color:#e3ea6a}
+.zn strong{display:block;font-size:17px;font-weight:650;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zn small{color:var(--bm);font-size:14px}.zn small span{margin-left:6px}.zn i{font-style:normal;color:#ffb35c}.zn a:hover strong{text-decoration:underline}.zn .z0{color:var(--bm)}
+.zp{font-size:21px;font-weight:700;text-align:right}.zp i{font-style:normal;color:var(--bm);font-weight:400}.zp small{display:block;font-size:13px;font-weight:500;color:var(--bm)}
+.zs{grid-column:3/-1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:#d6d6d6}.zs b{font-weight:700;color:#fff}.zs .es,.zs .es b{color:var(--bm)}
+@media(max-width:560px){.zr{grid-template-columns:36px 42px minmax(0,1fr) auto;column-gap:9px}.slot{font-size:12px}.zs{grid-column:2/-1;column-gap:11px}.zr .pic{--s:42px!important}}
+.zf input{background:var(--b1);border:1px solid #3d3d3d;border-radius:8px;padding:0 12px;font-size:16px;width:100%}
+@media(max-width:700px){.sub{overflow-x:auto;scrollbar-width:none;max-width:100%}.sub a{flex:none;white-space:nowrap}}

@@ -20,6 +20,8 @@ from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import implied as imp
+
 ROOT = Path(__file__).resolve().parent
 SITE, CACHE = ROOT / "site", ROOT / "cache"
 ET = ZoneInfo("America/New_York")
@@ -99,6 +101,8 @@ def american(v):
     except ValueError: return None
 
 
+TEAM_TK = {"tt": "KXNFLTEAMTOTAL", "sack": "KXNFLTEAMSACK"}      # team points and sacks, for fantasy defenses and kickers
+
 def parse_event(lg, e):
     c = e["competitions"][0]
     when = dt.datetime.fromisoformat(e["date"].replace("Z", "+00:00"))
@@ -108,6 +112,7 @@ def parse_event(lg, e):
              neutral=bool(c.get("neutralSite")), venue=(c.get("venue") or {}).get("fullName", ""),
              city=", ".join(x for x in [(c.get("venue") or {}).get("address", {}).get(k) for k in ("city", "state")] if x),
              note=next((n.get("headline", "") for n in c.get("notes") or []), ""))
+    if lg == "nfl": g["wk"] = f"{(e.get('season') or {}).get('type', 2)}-{(e.get('week') or {}).get('number', 0)}"
     for x in c["competitors"]:
         t = x["team"]
         ab = t.get("abbreviation", "")
@@ -569,6 +574,61 @@ def nba_injuries():
     return out
 
 
+# ---------------------------------------------------------------- implied fantasy stats
+def sleeper_ids():
+    """Sleeper player id -> [name, position, team, nflverse id without its 00-, ESPN id]. nflverse carries most ids; Sleeper's own list fills the gaps."""
+    import nflreadpy as nfl
+    r = nfl.load_rosters([nfl.get_current_season()]).to_pandas(); r = r[r.position.isin(SKILL + ["K"])]; ok = lambda v: isinstance(v, str) and v
+    out = {x.sleeper_id: [x.full_name, "RB" if x.position == "FB" else x.position, x.team, x.gsis_id[3:] if ok(x.gsis_id) else None, x.espn_id if ok(x.espn_id) else None] for x in r.itertuples() if ok(x.sleeper_id)}
+    try:
+        by, es = {v[3]: v for v in out.values() if v[3]}, {x.espn_id: x for x in r.itertuples() if ok(x.espn_id)}
+        nm = {(pname(x.full_name), x.team): x for x in r.itertuples()}
+        for k, p in get_json("https://api.sleeper.app/v1/players/nfl").items():
+            if p.get("position") not in SKILL + ["K"] or not p.get("team"): continue
+            t = NFL_ABBR.get(p["team"], p["team"]); n = p.get("full_name") or f"{p.get('first_name', '')} {p.get('last_name', '')}".strip()
+            x = es.get(str(p.get("espn_id"))) or nm.get((pname(n), t)); old = out.get(k)
+            gs = old[3] if old else x.gsis_id[3:] if x is not None and ok(x.gsis_id) else None
+            out[k] = [n, "RB" if p["position"] == "FB" else p["position"], t, gs, (old and old[4]) or (str(p["espn_id"]) if p.get("espn_id") else None)]
+    except Exception as e: log(f"! sleeper player list: {e!r}")
+    return out
+
+
+def build_fan(games, props, mk, nfl, sfx, auto):
+    """What Kalshi's prices imply for every NFL player, kicker and defense. Numbers freeze at kickoff, so they stay a pre-game prediction."""
+    keep = CACHE / "nfl_implied.json"
+    try: old = json.loads(keep.read_text())
+    except Exception: old = {}
+    G = {g["id"]: g for g in games if g["lg"] == "nfl"}; now = time.time(); lad = {}
+    live = {i for i, g in G.items() if g["state"] == "pre" and when(g["utc"]) > now}
+    for p in props:
+        if p["lg"] == "nfl" and p["gid"] in live: lad.setdefault((p["gid"], p["pid"]), {})[p["s"]] = [(r[0], r[2], r[3]) for r in p["r"]]
+    team = {}
+    def rungs(kind, markets, side_of, line):
+        for m in markets:
+            g = sfx.get(m["ev"].split("-", 1)[1]); s = side_of(m, g) if g else None; k = line(m)
+            if s and k is not None: team.setdefault((g["id"], s, kind), []).append((k, m["bid"] * 100, m["ask"] * 100))
+    code = lambda m, g: g["_code"].get(re.sub(r"\d+$", "", m["t"].rsplit("-", 1)[1]))
+    for kind, tk in TEAM_TK.items():
+        try: rungs(kind, cached(tk, 0, partial(kalshi_series, tk), auto), code, lambda m: None if m["k"] is None else m["k"] + .5)
+        except Exception as e: log(f"! {tk}: {e!r}")
+    dst = lambda m, g: next((s for c, s in g["_code"].items() if m["t"].split("-")[2].startswith(c)), None) if "D/ST" in m["sub"] else None
+    rungs("td", mk["nfl", "td"], dst, lambda m: int(x[1]) if (x := re.search(r":\s*(\d+)\+", m["sub"])) else None)
+    new = {}
+    for (gid, pid), L in lad.items():
+        r = imp.player(nfl["players"][pid], L, nfl["cols"], nfl["games"], nfl["season"])
+        if r: new.setdefault(gid, {})[pid] = r
+    for gid in live:
+        g = G[gid]; dk = g.get("dk") or {}; tot, sp = dk.get("total"), dk.get("spread")
+        T = {s: imp.total(team.get((gid, s, "tt")), None if tot is None or sp is None else tot / 2 + (-sp if s == "home" else sp) / 2) for s in ("away", "home")}
+        for s, o in (("away", "home"), ("home", "away")):
+            for k, r in imp.side(T[s], T[o], team.get((gid, s, "sack")), team.get((gid, s, "td"))).items(): new.setdefault(gid, {})[f"{k}:{g[s]['ab']}"] = r
+    out = {g: v for g, v in old.items() if g not in live and now - when(v["utc"]) < 8 * 86400}
+    for gid in live: out[gid] = dict(utc=G[gid]["utc"], wk=G[gid]["wk"], away=G[gid]["away"]["ab"], home=G[gid]["home"]["ab"], p=new.get(gid, {}))
+    keep.write_text(json.dumps(out))
+    log(f"implied stats: {sum(len(v['p']) for v in out.values())} players and defenses in {len(out)} games")
+    return out
+
+
 # ---------------------------------------------------------------- news and what it did to the lines
 UTC = dt.timezone.utc
 def when(z): return dt.datetime.fromisoformat(z.replace("Z", "+00:00")).timestamp()
@@ -804,6 +864,7 @@ def build(odds_only=False, auto=False):
         f_nfl = ex.submit(cached, "nfl_dvp3", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule()
         mk = {}
@@ -813,19 +874,25 @@ def build(odds_only=False, auto=False):
             for kind in ("game", "spread", "total"): mk[lg, kind] = cached(L[kind], 0, partial(kalshi_series, L[kind]), auto)
             for s, tk in PROPS.get(lg, {}).items(): mk[lg, s] = cached(tk, 0, partial(kalshi_series, tk), auto)
         nfl, nba, nbas = f_nfl.result(), f_nba.result(), f_nbas.result()
+        try: ids = f_ids.result()
+        except Exception as e: ids = {}; log("! sleeper ids:", e)
         try: hurt = f_nbai.result()
         except Exception as e: hurt = {}; log("! nba injuries:", e)
     props = []
     for lg in LEAGUES:
         if lg not in active: continue
         sfx = attach_game_odds(games, lg, {k: mk[lg, k] for k in ("game", "spread", "total")})
-        if lg == "nfl": find = nfl_finder(nfl["players"])
+        if lg == "nfl": find = nfl_finder(nfl["players"]); nfl_sfx = sfx
         elif lg == "nba":
             by = {(pname(p["n"]), p["tid"]): p["id"] for p in nba}
             find = lambda n, t, g: next((by[pname(n), x["id"]] for x in ([t] if t else [g["away"], g["home"]]) if (pname(n), x["id"]) in by), None)
         else: continue
         for s in PROPS[lg]:
             props += [dict(lg=lg, s=s, pid=pid, gid=gid, r=r) for (pid, gid), r in attach_props(sfx, s, mk[lg, s], find).items()]
+    fan = None
+    if "nfl" in active:
+        try: fan = dict(ids=ids, games=build_fan(games, props, mk, nfl, nfl_sfx, auto))
+        except Exception as e: log(f"! implied stats: {e!r}")
     for g in games: g.pop("_code", None)
     log(f"props: {len(props)} player lines")
     sprites = build_sprites(games, nfl, nba)
@@ -841,7 +908,7 @@ def build(odds_only=False, auto=False):
         except Exception as e: log(f"! {lg} news: {e!r}")
     keep.write_text(json.dumps(state))
     data = dict(built=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), days=days, next=nxt, leagues=[[k, v["name"], v["path"], v["q"]] for k, v in LEAGUES.items()],
-                games=games, props=props, news=news, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
+                games=games, props=props, news=news, fan=fan, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
     tmp = SITE / "data.js.tmp"
     tmp.write_text("window.DATA=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/") + ";\n"); tmp.replace(SITE / "data.js")
     log(f"wrote site/data.js ({(SITE / 'data.js').stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")

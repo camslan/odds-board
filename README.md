@@ -81,3 +81,11 @@ filtering by favorite, underdog or total.
 - On the schedule, a team's win price turns red or green when it moved 2 cents or more, in total, after that team's own injury news. The opponent's price keeps its normal color.
 - The **implied line** is where the ladder of Kalshi prices crosses 50 cents.
 - Attribution is by timing. Players ruled out within an hour of each other are one item, so their effects are not separated.
+
+## Implied fantasy points
+
+- `implied.py` fits a smooth curve through each player's ladder of Kalshi prices (Weibull for yards, catches and attempts; Poisson for touchdowns, interceptions and sacks). The expected stat is the area under it. Tight quotes count more than wide ones.
+- Stats with no ladder are worked out from one that exists (catches from receiving yards, for example) or, failing that, taken from the player's last 8 games. The page marks both with ~. Kickers and defenses use Kalshi's team points and sacks plus league averages.
+- Numbers are kept in `cache/nfl_implied.json` and stop changing at kickoff.
+- The page calls Sleeper's public read-only API from the visitor's browser and scores with the league's own settings. The build uses Sleeper's player list only to match ids.
+- Checked on weeks 14 to 16 of 2026 with prices from just before kickoff: over 555 player games, half-PPR points averaged 7.24 implied and 7.06 actual, with an average miss of 4.02 points against 4.23 for the player's season average.

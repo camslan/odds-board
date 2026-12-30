@@ -178,7 +178,7 @@ function gameCard(g) {
   return `<a class="game" href="#game-${g.id}"><div class="gt"><div class="h${inplay ? " live" : ""}">${g.state === "pre" ? `<b style="color:var(--ink)">${clock(g)}</b>${g.tv ? " · " + esc(g.tv) : ""}` : esc(g.status)}</div><div class="h">Win</div><div class="h">Spread</div><div class="h">Total</div>${row("away", 0)}${row("home", 1)}</div>
   <div class="gf">${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${np ? `<span style="color:var(--ink);font-weight:600">${np} Player Props</span>` : ""}</div></a>`;
 }
-function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on === 1 ? ' aria-current="page"' : ""}>Player Props</a>${D[lg].dvp ? `<a href="#${lg}-defense"${on === 2 ? ' aria-current="page"' : ""}>Defense vs Position</a>` : ""}</div>` : ""; }
+function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on === 1 ? ' aria-current="page"' : ""}>Player Props</a>${D[lg].dvp ? `<a href="#${lg}-defense"${on === 2 ? ' aria-current="page"' : ""}>Defense vs Position</a>` : ""}${lg === "nfl" && D.fan ? `<a href="#nfl-implied"${on === 3 ? ' aria-current="page"' : ""}>Implied Fantasy Points</a>` : ""}</div>` : ""; }
 function schedule(lg) {
   const T = today(), days = D.days.filter(d => d >= T || count(lg, d)), gd = days.filter(d => count(lg, d)), up = gd.find(d => d >= T), weekly = lg === "nfl" || lg === "cfb";
   const day = pick[lg] && days.includes(pick[lg]) ? pick[lg] : count(lg, T) ? T : up;
@@ -234,6 +234,116 @@ function gameNews(g) {
   return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. A prop is only listed if ${g.lg === "nba" ? "its implied line shifted by at least 1.5 (0.7 for rebounds, assists and threes) and " : ""}its price moved at least 4¢, at least twice as much as in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
 }
 const moveTag = (p, long) => { const x = MV[p.pid + p.s + p.gid]; if (!x) return ""; const { m, n } = x, lg = lgOf(p.pid), amt = lineMove(m) ? n1(Math.abs(m.la - m.lb)) : Math.abs(m.a - m.b) + "¢"; return long ? `<p class="fact"><b class="${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} Line move:</b> ${S[m.s][0]} went ${lineMove(m) ? `from an implied line of ${m.lb} to ${m.la}` : ""}${lineMove(m) ? ", and " : ""}${m.k}+ went from ${money(m.b)} to ${money(m.a)} after ${esc(whyOf(lg, n))} (${ago(n.t1 || n.t)}).${m.own ? " This player was named in the same news, so the move may be partly about that." : ""} <a href="#game-${p.gid}">See all moves</a></p>` : `, <span class="mt ${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} ${amt} after ${esc(whyOf(lg, n))}</span>`; };
+
+/* ------------------------------------------------ implied fantasy points
+   Runs in the visitor's browser: the username goes only to Sleeper's public, read-only API, and is remembered on this device. */
+const SL = "https://api.sleeper.app/v1/";
+let Z = { name: store.get("sleeper", {}).name || "", lid: store.get("sleeper", {}).lid || "", err: "", busy: "" };      // user, state, leagues, team
+const sget = async p => { const r = await fetch(SL + p); if (!r.ok) throw Error(r.status === 404 ? "404" : "Sleeper " + r.status); return r.json(); };
+const zmsg = e => /^Sleeper/.test(e.message) ? "Sleeper is not answering right now. Try again in a minute." : "Could not reach Sleeper. Check your connection and try again.";
+async function zuser(name) {
+  name = name.trim().replace(/^@/, ""); if (!name) return;
+  const me = Z = { name, lid: Z.name === name ? Z.lid : "", err: "", busy: "Looking up " + name + "…" }; redraw();
+  try {
+    const u = await sget("user/" + encodeURIComponent(name)).catch(e => { if (e.message === "404") return null; throw e; });
+    if (Z !== me) return;
+    if (!u?.user_id) { me.busy = ""; me.err = `There is no Sleeper account called “${name}”. Use the username, not the team name.`; redraw(); return; }
+    const st = await sget("state/nfl"), ls = await sget(`user/${u.user_id}/leagues/nfl/${st.league_season || st.season}`); if (Z !== me) return;
+    Object.assign(me, { uid: u.user_id, show: u.display_name || name, st, leagues: ls || [], busy: "" });
+    if (!me.leagues.length) me.err = `${me.show} has no NFL leagues on Sleeper for ${st.league_season || st.season}.`;
+    store.set("sleeper", { name, lid: me.lid });
+    const l = me.leagues.find(l => l.league_id === me.lid) || (me.leagues.length === 1 && me.leagues[0]);
+    if (l) zteam(l.league_id); else redraw();
+  } catch (e) { if (Z === me) { me.busy = ""; me.err = zmsg(e); redraw(); } }
+}
+async function zteam(lid) {
+  const me = Z; Object.assign(me, { lid, team: null, err: "", busy: "Loading lineup…" }); store.set("sleeper", { name: me.name, lid }); redraw();
+  try {
+    const wk = zweek(), n = wk.split("-")[1], [ro, us, mu] = await Promise.all([sget(`league/${lid}/rosters`), sget(`league/${lid}/users`), sget(`league/${lid}/matchups/${n}`).catch(() => [])]);
+    if (Z !== me || me.lid !== lid) return; me.busy = "";
+    const mine = ro.find(r => r.owner_id === me.uid || r.co_owners?.includes(me.uid));
+    if (!mine) me.err = "You do not have a team in this league yet.";
+    else {
+      const nameOf = r => { const u = us.find(u => u.user_id === r?.owner_id); return u?.metadata?.team_name || u?.display_name || "Team " + r?.roster_id; };
+      const m = (mu || []).find(x => x.roster_id === mine.roster_id), o = m?.matchup_id != null && mu.find(x => x.matchup_id === m.matchup_id && x.roster_id !== m.roster_id);
+      me.team = { name: nameOf(mine), wk, starters: m?.starters?.length ? m.starters : mine.starters || [], all: m?.players || mine.players || [], ir: mine.reserve || [], taxi: mine.taxi || [], pts: m?.players_points || {}, opp: !o ? null : { name: nameOf(ro.find(r => r.roster_id === o.roster_id)), starters: o.starters || [] } };
+    }
+    redraw();
+  } catch (e) { if (Z === me) { me.busy = ""; me.err = zmsg(e); redraw(); } }
+}
+// Sleeper's current week if we have prices for it, otherwise the next week with games still to play
+function zweek() {
+  const gs = Object.values(D.fan.games), have = [...new Set(gs.map(g => g.wk))], s = Z.st, k = s && `${s.season_type === "post" ? 3 : 2}-${s.display_week || s.week}`;
+  if (have.includes(k)) return k;
+  return gs.filter(g => new Date(g.utc) > Date.now()).sort((a, b) => a.utc < b.utc ? -1 : 1)[0]?.wk || have.sort().at(-1) || "2-0";
+}
+const FD = { pass: .0474, rush: { QB: .083, RB: .053, WR: .056 }, rec: { RB: .044, WR: .047, TE: .05 } };      // first downs per yard this season
+const FGS = { fgm_0_19: .004, fgm_20_29: .219, fgm_30_39: .285, fgm_40_49: .289, fgm_50_59: .195, fgm_60p: .008, fgm_50p: .203 };      // share of made field goals by distance this season
+function points(sc, pos, r) {
+  const v = s => r.v[s]?.[0] || 0, w = k => +sc[k] || 0, b = (s, i) => r.b[s]?.[i] || 0;
+  if (pos === "K") return Object.entries(FGS).reduce((a, [k, x]) => a + (k === "fgm_50p" && ("fgm_50_59" in sc || "fgm_60p" in sc) ? 0 : w(k) * x * v("fgm")), 0) + w("fgm") * v("fgm") + w("fgm_yds") * 38.5 * v("fgm") + w("xpm") * v("xpm") + w("fgmiss") * .28 + w("xpmiss") * .1;
+  if (pos === "DEF") {
+    const c = r.b.pa || [1, 1, 1, 1, 1, 1], T = ["pts_allow_0", "pts_allow_1_6", "pts_allow_7_13", "pts_allow_14_20", "pts_allow_21_27", "pts_allow_28_34", "pts_allow_35p"];
+    return T.reduce((a, k, i) => a + w(k) * ((i ? c[i - 1] : 1) - (i < 6 ? c[i] : 0)), 0) + w("pts_allow") * v("pa") + w("sack") * v("sack") + w("int") * v("int") + w("fum_rec") * v("fum_rec") + w("def_td") * v("def_td") + w("ff") * .81 + w("safe") * .017;
+  }
+  return FD.pass * w("pass_fd") * v("pass_yds") + (FD.rush[pos] || .05) * w("rush_fd") * v("rush_yds") + (FD.rec[pos] || .05) * w("rec_fd") * v("rec_yds")
+    + w("pass_yd") * v("pass_yds") + w("pass_td") * v("pass_td") + w("pass_int") * v("pass_int") + w("pass_att") * v("pass_att") + w("pass_cmp") * v("pass_cmp") + w("pass_inc") * (v("pass_att") - v("pass_cmp"))
+    + w("rush_yd") * v("rush_yds") + w("rush_att") * v("rush_att") + w("rush_td") * v("rush_td") + (w("rec") + w("bonus_rec_" + pos.toLowerCase())) * v("rec") + w("rec_yd") * v("rec_yds") + w("rec_td") * v("rec_td")
+    + ["pass", "rush", "rec"].reduce((a, k) => { const [lo, hi] = k === "pass" ? [300, 400] : [100, 200]; return a + w(`bonus_${k}_yd_${lo}`) * (b(k + "_yds", 0) - b(k + "_yds", 1)) + w(`bonus_${k}_yd_${hi}`) * b(k + "_yds", 1); }, 0);
+}
+const ZS = { pass_yds: "Pass Yds", pass_td: "Pass TD", pass_int: "INT", rush_yds: "Rush Yds", rec: "Rec", rec_yds: "Rec Yds", td: "TD", fgm: "FG", xpm: "XP", tt: "Team Pts", pa: "Pts Allowed", sack: "Sacks", int: "INT", fum_rec: "Fum Rec", def_td: "TD" };
+const ZL = { QB: ["pass_yds", "pass_td", "pass_int", "rush_yds", "td"], RB: ["rush_yds", "rec", "rec_yds", "td"], WR: ["rec", "rec_yds", "rush_yds", "td"], TE: ["rec", "rec_yds", "td"], K: ["fgm", "xpm", "tt"], DEF: ["pa", "sack", "int", "fum_rec", "def_td"] };
+const ZK = { QB: ["pass_yds", "pass_td"], RB: ["rush_yds", "td"], WR: ["rec_yds", "td"], TE: ["rec_yds", "td"], K: [], DEF: ["pa"] };      // the stats that make up most of a score
+const zdef = { LAR: "LA", JAC: "JAX", WSH: "WAS" };
+function zplayer(id, sc, wk) {
+  const def = /^[A-Z]{2,3}$/.test(id), t0 = zdef[id] || id, x = def ? [D.nfl.teams[t0] || id, "DEF", t0] : D.fan.ids[id], out = { id, n: x?.[0] || "Unknown player", pos: x?.[1] || "", t: x?.[2] || "", pid: x?.[3], e: x?.[4] };
+  if (!x) return out;
+  const [gid, g] = Object.entries(D.fan.games).find(([, g]) => g.wk === wk && (g.away === out.t || g.home === out.t)) || []; out.g = g; out.gid = gid;
+  const r = g?.p[def || out.pos === "K" ? `${def ? "DEF" : "K"}:${out.t}` : out.pid]; if (!r) return out;
+  out.r = { b: r.b, v: { ...r.v } }; const a = r.v.rush_td, b = r.v.rec_td;
+  if (a || b) out.r.v.td = [(a?.[0] || 0) + (b?.[0] || 0), (a || b)[1]];
+  out.pts = points(sc, out.pos, r); out.est = out.pos === "K" || (ZK[out.pos] || []).some(s => out.r.v[s]?.[1] === 2);
+  return out;
+}
+const SLOT = { SUPER_FLEX: "SF", REC_FLEX: "W/T", WRRB_FLEX: "W/R", WRRB_WRT: "FLX", FLEX: "FLX", DEF: "DEF" };
+const zhead = p => { const t = p.pos === "DEF" && D.games.filter(g => g.lg === "nfl").flatMap(g => [g.away, g.home]).find(t => t.ab === p.t);
+  return t ? logo("nfl", t, 46) : D.nfl.players[p.pid] ? head(p.pid, 46) : pic("nfl", p.e || "x", p.e && `${D.cdn}/i/headshots/nfl/players/full/${p.e}.png`, 46, "head", p.n.split(" ").map(x => x[0]).slice(0, 2).join(""), 1.28, .93); };
+function zrow(p, slot, live) {
+  const badge = `<span class="slot s-${esc((slot === "BN" ? "BN" : slot).toLowerCase())}">${esc(SLOT[slot] || slot)}</span>`;
+  if (!p) return `<div class="zr">${badge}<span></span><div class="zn"><strong class="z0">Empty</strong></div><div class="zp">–</div></div>`;
+  const g = p.g, kick = g && new Date(g.utc), on = g && kick < Date.now(), ij = D.nfl.players[p.pid]?.inj?.[1];
+  const when = !g ? "" : `${g.home === p.t ? "vs " + g.away : "at " + g.home}, ${kick.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(":00", "")}`;
+  const st = p.r ? (ZL[p.pos] || []).filter(s => p.r.v[s] && !(s === "rush_yds" && p.r.v[s][0] < 1)).map(s => { const [x, src] = p.r.v[s], q = /yds|^pa$|^tt$/.test(s) ? Math.round(x) : x.toFixed(1); return `<span${src ? ' class="es"' : ""}>${src ? "~" : ""}<b>${q}</b> ${ZS[s]}</span>`; }).join("") : `<span class="es">${!g ? (p.t ? "No game this week" : "") : on ? "No odds were saved before kickoff" : "No player odds on Kalshi yet"}</span>`;
+  const nm = `<strong>${esc(p.n)}</strong>`, act = live[p.id];
+  return `<div class="zr">${badge}${zhead(p)}<div class="zn">${D.nfl.players[p.pid] ? `<a href="#player-${p.pid}">${nm}</a>` : nm}<small>${esc(p.pos)}${p.t ? " - " + esc(p.t) : ""}${ij && ij !== "None" ? ` <i>${esc(ij)}</i>` : ""}${when ? ` <span>${esc(when)}</span>` : ""}</small></div>
+  <div class="zp">${p.pts == null ? "–" : `${p.est ? '<i title="Partly estimated">~</i>' : ""}${p.pts.toFixed(1)}`}${on && act != null ? `<small>Actual ${(+act).toFixed(1)}</small>` : ""}</div><div class="zs">${st}</div></div>`;
+}
+function impliedPage() {
+  redraw = () => {
+    const box = $("#zz"); if (!box) return;
+    const typed = $("#zname")?.value, foc = document.activeElement?.id === "zname", lg = Z.leagues?.find(l => l.league_id === Z.lid), T = Z.team;
+    let h = `<form id="zform" class="zf"><label for="zname">Sleeper Username</label><div><input id="zname" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" placeholder="Your username" value="${esc(foc ? typed : Z.name)}"><button class="go">Show My Teams</button></div></form>`;
+    if (Z.leagues?.length) h += `<label class="zl">Team<select id="zlg">${lg ? "" : `<option value="">Choose one of ${Z.leagues.length} leagues</option>`}${Z.leagues.map(l => `<option value="${esc(l.league_id)}"${l === lg ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`;
+    if (Z.busy) h += `<p class="zm" role="status">${esc(Z.busy)}</p>`; if (Z.err) h += `<p class="zm" role="alert">${esc(Z.err)}</p>`;
+    if (T && lg) {
+      const sc = lg.scoring_settings || {}, slots = (lg.roster_positions || []).filter(s => !["BN", "IR", "TAXI"].includes(s)), P1 = id => zplayer(id, sc, T.wk);
+      const st = slots.map((s, i) => [T.starters[i] && T.starters[i] !== "0" ? P1(T.starters[i]) : null, s]), used = new Set(T.starters), rest = T.all.filter(i => !used.has(i)), hold = new Set([...T.ir, ...T.taxi]);
+      const by = (a, b) => (b.pts ?? -1) - (a.pts ?? -1), bench = rest.filter(i => !hold.has(i)).map(P1).sort(by), sum = a => a.reduce((x, p) => x + (p?.pts || 0), 0), mine = st.map(x => x[0]), n = mine.filter(p => p?.pts != null).length;
+      const op = T.opp && T.opp.starters.filter(i => i !== "0").map(P1), on = op?.filter(p => p.pts != null).length;
+      const more = [["yds_allow", "yards allowed"], ["bonus_rush_rec", "combined yardage bonuses"], ["_40p", "long plays"], ["_50p", "long plays"], ["idp_", "individual defenders"]].filter(([k]) => Object.keys(sc).some(x => x.includes(k) && !x.startsWith("fg") && +sc[x])).map(x => x[1]).filter((x, i, a) => a.indexOf(x) === i);
+      const block = (t, xs) => xs.length ? `<h3>${t}</h3>${xs.join("")}` : "";
+      h += `<div class="zt"><div><h2>${esc(T.name)}</h2><p>${esc(lg.name)}, ${T.wk[0] === "3" ? "Playoffs " : ""}Week ${T.wk.split("-")[1]}</p></div><div class="zb"><b>${sum(mine).toFixed(1)}</b><small>Implied Points</small><small>${n} of ${slots.length} starters priced</small></div></div>
+      ${op ? `<p class="zv">Opponent: <b>${esc(T.opp.name)}</b> ${sum(op).toFixed(1)} implied, ${on} of ${slots.length} starters priced</p>` : ""}
+      <div class="zc">${block("Starters", st.map(([p, s]) => zrow(p, s, T.pts)))}${block("Bench", bench.map(p => zrow(p, "BN", T.pts)))}${block("Injured Reserve", T.ir.filter(i => !used.has(i)).map(i => zrow(P1(i), "IR", T.pts)))}${block("Taxi Squad", T.taxi.map(i => zrow(P1(i), "TX", T.pts)))}</div>
+      <p class="lede">Scored with this league’s own settings. Numbers marked ~ are estimated from the player’s other odds or recent average because Kalshi has no price for them. Fumbles and two-point conversions are left out${more.length ? `, and so are this league’s points for ${andList(more)}` : ""}. Predictions freeze at kickoff.</p>`;
+    } else if (!Z.leagues && !Z.busy) h += `<p class="lede">Enter your Sleeper username to see what Kalshi’s prices imply for everyone on your team: yards, catches, touchdowns and fantasy points under your league’s scoring. No password is needed. Your username goes only to Sleeper and is remembered on this device.</p>`;
+    box.innerHTML = h; if (foc) $("#zname").focus();
+  };
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>Implied Fantasy Points</h1>${sub("nfl", 3)}</div><div class="board zz" id="zz"></div></div>`;
+  scrollTo0(".sub", "[aria-current]"); redraw(); if (Z.name && !Z.leagues && !Z.busy && !Z.err) zuser(Z.name);
+}
+app.addEventListener("submit", e => { if (e.target.id === "zform") { e.preventDefault(); zuser($("#zname").value); } });
+app.addEventListener("change", e => { if (e.target.id === "zlg" && e.target.value) zteam(e.target.value); });
 
 /* ------------------------------------------------ props page */
 function propsPage(lg, cat) {
@@ -548,7 +658,7 @@ function route() {
   const h = location.hash.slice(1), a = h.split("-"); let lg; redraw = () => {};
   if (a[0] === "game") { lg = G[a[1]]?.lg; gamePage(a[1]); }
   else if (a[0] === "player") { const m = h.match(/^player-(\d+(?:-\d+)?)-?([a-z].*)?$/); const pid = m?.[1]; lg = person(pid) ? lgOf(pid) : "nfl"; playerPage(pid, m?.[2]); }
-  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
+  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
   $("#leagues").innerHTML = D.leagues.map(([k, n]) => { const c = count(k, today()); return `<a href="#${k}"${k === lg ? ' aria-current="page"' : ""}>${n}${c ? `<small>${c}<span class="vh"> games today</span></small>` : ""}</a>`; }).join("");
   const old = (Date.now() - new Date(D.built)) / 36e5;
   $("#stamp").innerHTML = `Odds as of ${new Date(D.built).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${old > 6 ? ` <b>(${Math.round(old)} hours old, run the build again for current prices)</b>` : ""}. NFL stats through ${dayName(D.nfl.through, { month: "short", day: "numeric" })}, NBA through ${dayName(D.nba.through, { month: "short", day: "numeric" })}.`;
