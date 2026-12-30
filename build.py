@@ -304,8 +304,37 @@ def build_nfl():
         for s in al_stats:
             avg = d[s] / n.reindex(d.index)
             for opp, a, r in zip(d.index, avg, avg.rank(method="min")): D.setdefault(str(y), {}).setdefault(pos, {}).setdefault(s, {})[opp] = [round(a, 1), int(r)]
+    try: xp = nfl.load_ff_opportunity([season]).to_pandas()
+    except Exception as e: log(f"! expected fantasy points: {e}"); xp = pd.DataFrame()
+    dvp = defense_vs_position(st, xp, sch, gi, season)
+    tm = nfl.load_teams().to_pandas()
+    teams = {r.team_abbr: r.team_name for r in tm.itertuples()}
     log(f"nflverse: {len(players)} players, {sum(len(p['g']) for p in players.values())} game logs, through {sch.gameday.max()}")
-    return json.loads(json.dumps(dict(season=int(season), through=sch.gameday.max(), cols=LOG, games=G, players=players, defense=D), default=lambda o: o.item()))
+    return json.loads(json.dumps(dict(season=int(season), through=sch.gameday.max(), cols=LOG, games=G, players=players, defense=D, dvp=dvp, teams={k: teams.get(k, k) for k in sorted(set(sch[sch.season == season].home_team))}), default=lambda o: o.item()))
+
+
+DVP = dict(QB=["fp", "xfp", "pass_yds", "pass_td", "pass_att", "pass_cmp", "pass_int", "sacks", "rush_yds", "rush_att", "rush_td"],
+           RB=["fp", "xfp", "rush_yds", "rush_att", "rush_td", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd"],
+           WR=["fp", "xfp", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd"])
+DVP["TE"] = DVP["WR"]
+
+def defense_vs_position(st, xp, sch, gi, season):
+    """One row per offense, game and position group: [game, offense, *stats]. The page averages these and adjusts them for opponent."""
+    import pandas as pd
+    st = st[st.season == season].copy(); st["pos"] = st.position.replace("FB", "RB")
+    st["fp"], st["sacks"] = st.fantasy_points_ppr.fillna(0), st.sacks_suffered.fillna(0)
+    if len(xp):
+        xp = xp.assign(xfp=xp.total_fantasy_points_exp, xrec=xp.receptions_exp, xtd=xp.rec_touchdown_exp.fillna(0) + xp.rush_touchdown_exp.fillna(0))
+        st = st.merge(xp[["player_id", "game_id", "xfp", "xrec", "xtd"]].drop_duplicates(["player_id", "game_id"]), on=["player_id", "game_id"], how="left")
+        ready = set(xp.game_id)                       # expected points can arrive a little after the box scores
+    else: st[["xfp", "xrec", "xtd"]], ready = 0.0, set()
+    reg = sch[(sch.season == season) & (sch.game_type == "REG") & sch.game_id.isin(set(st.game_id))]
+    out = {}
+    for pos, cols in DVP.items():
+        t = st[st.pos == pos].groupby(["game_id", "team"])[cols].sum()
+        t = t.reindex(pd.MultiIndex.from_tuples([(g.game_id, x) for g in reg.itertuples() for x in (g.away_team, g.home_team)], names=["game_id", "team"]), fill_value=0)
+        out[pos] = dict(cols=cols, rows=[[gi[g], tm] + [None if c[0] == "x" and g not in ready else round(float(v), 2) for c, v in zip(cols, vals)] for (g, tm), vals in zip(t.index, t.values)])
+    return out
 
 
 # ---------------------------------------------------------------- props
@@ -481,7 +510,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)

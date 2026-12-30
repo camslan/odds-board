@@ -120,3 +120,12 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px;margin-
 @media(max-width:560px){.game{padding-inline:11px}.gt{grid-template-columns:minmax(0,1fr) repeat(3,56px);gap:5px 4px}.team{gap:7px}.team .logo{--s:26px!important}.team strong{font-size:15px;font-stretch:88%}.team em{font-size:19px;padding-right:2px}.odd{font-size:14px;font-stretch:88%}}
 
 aside.board .who p{white-space:normal}.wo{white-space:nowrap}
+
+/* defense vs position */
+.dvp{--mute:var(--bm);--line:var(--b2)}.dvp .lede{margin:4px 0 12px}.fact a{text-decoration:underline}
+.dt th button{color:inherit;font-size:14px;min-height:36px;white-space:nowrap}.dt th[aria-sort$=ending] button{color:#fff;font-weight:700}
+.dt td,.dt th{padding:7px 9px}.dt td small{display:inline-block;width:22px;color:#c9c9c9;font-size:12px;text-align:right}.dt>tbody>tr>td{font-variant-numeric:tabular-nums}
+.dt>*>tr:not(.dx)>:first-child{position:sticky;left:0;z-index:2;background:var(--b0)}.dt td>button{display:flex;align-items:center;gap:10px;font-weight:600;text-align:left;min-height:36px}.dt .sn{display:none}.dt td a,.dlog a{text-decoration:underline;text-decoration-color:#666;text-underline-offset:3px}
+.dx>td{padding:0!important}.dx>td>div{position:sticky;left:0;width:min(calc(100vw - 64px),1132px);white-space:normal;text-align:left;background:var(--b1);padding:12px 16px 16px;font-weight:400}.dlog td{font-weight:400}.dlog .up{color:var(--hit)}.dlog .dn{color:#ff8272}
+@media(max-width:700px){.dt .fn{display:none}.dt .sn{display:inline}}
+.sub a{white-space:nowrap}@media(max-width:480px){.sub{gap:16px}.sub a{font-size:14px}}

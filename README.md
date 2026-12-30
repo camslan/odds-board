@@ -47,3 +47,13 @@ filtering by favorite, underdog or total.
 - "Team" means today's roster, so a traded player stops counting as ruled out for the old team at the next refresh.
 - "Without" ignores seasons before that teammate first played for the team.
 - Props for players who are out themselves are hidden.
+
+## Defense vs Position (NFL)
+
+- Regular season games of the current season, from nflverse box scores. Expected fantasy points and touchdowns come from
+  nflverse's ff_opportunity model (what an average player would score on the same chances).
+- Each number is the total for everyone at that position on a team, per game. Fullbacks count as running backs.
+- **Adjusted for Opponent**: each game = league average + offense strength + defense effect, solved for all 32 teams at once.
+  A defense's adjusted figure is its average after taking out how strong the offenses it faced are. Offense strength is
+  pulled toward average by two games' worth so early weeks do not overreact. Playoffs are not counted.
+- Rank 1 is the hardest matchup for the offense, 32 the easiest (for interceptions and sacks, 1 = forces the most).
