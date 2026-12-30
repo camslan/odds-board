@@ -19,7 +19,8 @@ function load() {
   D = window.DATA; G = Object.fromEntries(D.games.map(g => [g.id, g]));
   P = D.props; PBY = {}; for (const p of P) (PBY[p.pid] ??= []).push(p);
   TEAMS = {}; for (const g of D.games) for (const s of ["away", "home"]) (TEAMS[g.lg + g[s].id] ??= { t: g[s], lg: g.lg, g: [] }).g.push(g);
-  logs = {}; played = {}; outs = {}; fits = {}; pranks = {};
+  logs = {}; played = {}; outs = {}; fits = {}; pranks = {}; MV = {};
+  for (const lg in D.news || {}) for (const n of [...D.news[lg]].reverse()) for (const m of n.imp?.moves || []) MV[m.pid + m.s + n.gid] = { m, n };
 }
 const LG = () => D.leagues.map(l => l[0]);
 const lname = k => D.leagues.find(l => l[0] === k)[1];
@@ -118,7 +119,7 @@ function propRow(p, o) {
 }
 const rowHTML = x => { const { p, pl, rows, k } = x, h = hitsOf(rows, p.s, k);
   return `<a class="row" href="#player-${p.pid}-${slug(p.s)}">${head(p.pid)}
-  <div class="who"><p><strong>${esc(pl.n)}</strong> <small class="w">${esc(pl.t)} ${esc(pl.p)}</small>${inj(pl, 1)}</p><div class="ln"><span>${lineText(p.s, k).replace("yards", "yds").replace("attempts", "att").replace("Pts + Reb + Ast", "PRA")}</span><small>${money(x.ask)}</small></div><p><small><span class="nw">${esc(pl.t)} ${esc(pl.p)} </span>${x.sp.me === "home" ? "vs" : "at"} ${esc(x.sp.opp.ab)}${x.sp.sp != null ? ", " + sgn(x.sp.sp) : ""}${x.lack.length ? `, <span class="wo">w/o ${x.lack.length === 1 ? esc(surname(person(x.lack[0]).n)) : x.lack.length + " out"}</span>` : ""}${x.dr ? `, <span class="wo${x.dr >= soft(lgOf(p.pid)) ? " up" : x.dr <= 10 ? " dn" : ""}">Def Rank ${x.dr}</span>` : ""}</small></p></div>
+  <div class="who"><p><strong>${esc(pl.n)}</strong> <small class="w">${esc(pl.t)} ${esc(pl.p)}</small>${inj(pl, 1)}</p><div class="ln"><span>${lineText(p.s, k).replace("yards", "yds").replace("attempts", "att").replace("Pts + Reb + Ast", "PRA")}</span><small>${money(x.ask)}</small></div><p><small><span class="nw">${esc(pl.t)} ${esc(pl.p)} </span>${x.sp.me === "home" ? "vs" : "at"} ${esc(x.sp.opp.ab)}${x.sp.sp != null ? ", " + sgn(x.sp.sp) : ""}${x.lack.length ? `, <span class="wo">w/o ${x.lack.length === 1 ? esc(surname(person(x.lack[0]).n)) : x.lack.length + " out"}</span>` : ""}${x.dr ? `, <span class="wo${x.dr >= soft(lgOf(p.pid)) ? " up" : x.dr <= 10 ? " dn" : ""}">Def Rank ${x.dr}</span>` : ""}${moveTag(p)}</small></p></div>
   <div class="st"><small>Edge</small>${edgeHTML(x.e)}</div>
   <div class="st x"><small>Hit rate</small><b>${x.hr == null ? "–" : Math.round(x.hr) + "%"}</b></div>
   <div class="st x"><small>Last 5</small><b>${x.l5 == null ? "–" : Math.round(x.l5) + "%"}</b></div>
@@ -152,7 +153,7 @@ function board(lg, cat, gid, wide) {
     <button class="tog" data-tog="group" aria-pressed="${B.group}">Group by Team</button>
     ${lg === "nba" ? `<button class="tog" data-tog="outs" aria-pressed="${B.outs}">Without Ruled-Out Teammates</button>` : ""}<button class="tog" data-tog="venue" aria-pressed="${B.venue}">Same Venue Only</button><button class="tog" data-tog="role" aria-pressed="${B.role}">Same Role Only</button>
     ${gid && !wide ? "" : `<input id="b-q" type="search" placeholder="Filter by name" aria-label="Filter players by name" value="${esc(bq)}" style="flex:1 1 140px;max-width:240px">`}</div>
-  <p class="lede">Edge is the hit rate minus Kalshi’s price, in points. ${B.venue || B.role ? `Only counting past games ${[B.venue && "at the same venue type (home or away)", B.role && "in the same role (favorite or underdog)"].filter(Boolean).join(" and ")} as this one.` : "Tap a player for every line, splits and filters."}${D[lg].dvp ? ` Def Rank is how the opponent ranks against that position for that stat: ${nTeams(lg)} is the easiest matchup, 1 the hardest${td ? ", based on expected touchdowns" : ""}.` : ""}${lg === "nba" && B.outs ? " Only counting games each player’s ruled-out teammates missed." : ""}${gone.size ? ` Hidden because they are ruled out: ${esc([...gone].join(", "))}.` : ""}</p>
+  <p class="lede">Edge is the hit rate minus Kalshi’s price, in points. ${B.venue || B.role ? `Only counting past games ${[B.venue && "at the same venue type (home or away)", B.role && "in the same role (favorite or underdog)"].filter(Boolean).join(" and ")} as this one.` : "Tap a player for every line, splits and filters."}${D[lg].dvp ? ` Def Rank is how the opponent ranks against that position for that stat: ${nTeams(lg)} is the easiest matchup, 1 the hardest${td ? ", based on expected touchdowns" : ""}.` : ""}${lg === "nba" && B.outs ? " Only counting games each player’s ruled-out teammates missed." : ""}${gone.size ? ` Hidden because they are ruled out: ${esc([...gone].join(", ")).replace(/\.$/, "")}.` : ""}</p>
   <div class="${wide ? "wide" : ""}" style="margin-top:10px">${list}</div>`;
 }
 
@@ -192,10 +193,41 @@ function schedule(lg) {
     const top = xs.filter(x => !seen.has(x.p.pid) && seen.add(x.p.pid)).slice(0, 7);
     if (top.length) rail = `<aside class="board"><h2>Hottest Props ${lg === "nfl" ? "This Week" : top.every(x => x.g.day === T) ? "Today" : "Coming Up"}</h2><p class="lede">Best hit rate over the last 10 games${lg === "nba" ? " without the teammates who are ruled out" : ""}.</p><div style="margin-top:10px">${top.map(rowHTML).join("")}</div><a class="pills" style="margin-top:10px" href="#${lg}-props"><span>See all Player Props</span></a></aside>`;
   }
-  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div>${rail}</div>` : body}</div>`;
+  rail = newsRail(lg) + rail;
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div><div class="rail">${rail}</div></div>` : body}</div>`;
   scrollTo0(".days", "[aria-pressed=true]");
 }
 const scrollTo0 = (box, sel) => { const b = $(box), s = b?.querySelector(sel); if (s) b.scrollLeft = s.offsetLeft - b.offsetLeft - 40; };
+
+/* ------------------------------------------------ news, and the line moves that followed it */
+let MV = {};                                       // latest credited move for a prop: player|stat|game -> {m, n}
+const news = lg => D.news?.[lg] || [];
+const ago = z => { const m = Math.max(0, (Date.now() - new Date(z)) / 6e4); return m < 1 ? "Just now" : m < 60 ? Math.round(m) + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : dayName(new Date(z).toLocaleDateString("en-CA"), { month: "short", day: "numeric" }); };
+const andList = a => a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
+const KINDT = { out: "Ruled Out", doubt: "Doubtful", quest: "Questionable", back: "Cleared", trade: "Trade", news: "News" };
+const KINDS = { out: "ruled out", doubt: "doubtful", quest: "questionable", back: "off the injury report" };
+const namesOf = (lg, n, f = x => x) => n.p.map(i => D[lg].players[i]).filter(Boolean).map(x => f(x.n));
+const titleOf = (lg, n) => n.h || `${andList(namesOf(lg, n))} ${KINDS[n.kind]}${n.p.length === 1 && n.ty?.[n.p[0]] ? ` (${n.ty[n.p[0]].toLowerCase()})` : ""}`;
+const whyOf = (lg, n) => { const a = namesOf(lg, n, surname); return `${a.length > 2 ? a[0] + " and others" : andList(a)} ${n.kind === "back" ? "cleared" : KINDS[n.kind]}`; };
+const lineMove = m => m.lb != null && m.la != null && m.lb !== m.la;
+const moveText = m => lineMove(m) ? `${m.lb} → ${m.la}` : `${money(m.b)} → ${money(m.a)}`;
+const moveRow = m => { const pl = person(m.pid); if (!pl) return ""; const up = m.d > 0; return `<a class="mv" href="#player-${m.pid}-${slug(m.s)}"><span>${esc(pl.n)}${m.own ? "*" : ""} <small>${m.s === "pra" ? "PRA" : S[m.s][0]}</small></span><b class="${up ? "up" : "dn"}">${up ? "▲" : "▼"} ${moveText(m)}</b><small>${m.s === "td" && m.k === 1 ? "" : m.k + "+ "}${money(m.b)} → ${money(m.a)}</small></a>`; };
+function newsItem(lg, n, full) {
+  const i = n.imp, mv = i?.moves || [], seen = new Set(), best = full ? mv : mv.filter(m => !seen.has(m.pid) && seen.add(m.pid)).slice(0, 3), t = n.t1 || n.t, g = G[n.gid], pid = n.p.find(x => D[lg].players[x]);
+  const w = i?.win && Math.abs(i.win[1] - i.win[0]) >= 2 ? `${esc(n.team)} to win ${money(i.win[0])} → ${money(i.win[1])}` : "", o = i?.tot && Math.abs(i.tot[1] - i.tot[0]) >= 1 ? `Total ${i.tot[0]} → ${i.tot[1]}` : "";
+  const h = esc(titleOf(lg, n)), fresh = !n.day && Date.now() - new Date(t) < 36e5;
+  return `<article class="nw_"><div class="nh">${pid ? `<a href="#player-${pid}" aria-label="${esc(D[lg].players[pid].n)}">${head(pid, 44)}</a>` : ""}<div><p class="nk ${n.kind}">${KINDT[n.kind]}${fresh ? ' <b>New</b>' : ""}<small>${n.day ? dayName(n.t.slice(0, 10), { month: "short", day: "numeric" }) : ago(t)}</small></p><h3>${n.u ? `<a href="${esc(n.u)}" target="_blank" rel="noopener">${h}</a>` : h}</h3></div></div>
+  ${best.length || w || o ? `<div class="nm"><p>Lines moved after this</p>${best.map(moveRow).join("")}${w || o ? `<p class="gm">${[w, o].filter(Boolean).join(" · ")}</p>` : ""}${best.some(m => m.own) ? `<p>* Also named in this news, so the move may be partly about this player.</p>` : ""}${!full && g && mv.length > best.length ? `<a class="more" href="#game-${g.id}">See all ${mv.length} moves</a>` : ""}</div>` : ""}</article>`;
+}
+function newsRail(lg) {
+  const xs = news(lg); if (!xs.length) return "";
+  return `<aside class="board news" id="news"><h2>Breaking News</h2>${xs.map(n => newsItem(lg, n)).join("")}${xs.length > 3 ? `<button class="tog" id="newsmore" aria-expanded="false">Show More News</button>` : ""}</aside>`;
+}
+function gameNews(g) {
+  const xs = news(g.lg).filter(n => n.gid === g.id || !n.gid && n.kind !== "news" && n.p.some(p => [g.away.ab, g.home.ab].includes(D[g.lg].players[p]?.t)));
+  return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. It is only listed if the price moved at least 4¢, and at least twice as much as it had in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
+}
+const moveTag = (p, long) => { const x = MV[p.pid + p.s + p.gid]; if (!x) return ""; const { m, n } = x, lg = lgOf(p.pid), amt = lineMove(m) ? n1(Math.abs(m.la - m.lb)) : Math.abs(m.a - m.b) + "¢"; return long ? `<p class="fact"><b class="${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} Line move:</b> ${S[m.s][0]} went ${lineMove(m) ? `from an implied line of ${m.lb} to ${m.la}` : ""}${lineMove(m) ? ", and " : ""}${m.k}+ went from ${money(m.b)} to ${money(m.a)} after ${esc(whyOf(lg, n))} (${ago(n.t1 || n.t)}).${m.own ? " This player was named in the same news, so the move may be partly about that." : ""} <a href="#game-${p.gid}">See all moves</a></p>` : `, <span class="mt ${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} ${amt} after ${esc(whyOf(lg, n))}</span>`; };
 
 /* ------------------------------------------------ props page */
 function propsPage(lg, cat) {
@@ -225,6 +257,7 @@ function gamePage(id) {
   ${pr != null && g.state !== "post" ? `<div class="prob"><p><span>${Math.round(pr)}%</span><span>${100 - Math.round(pr)}%</span></p><div><i style="width:${pr}%;background:#${esc(g.away.color)}"></i><i style="width:${100 - pr}%;background:#${esc(g.home.color)}"></i></div><small>Kalshi chance to win, from ${Math.round(g.k.ml[0][4] + g.k.ml[1][4]).toLocaleString("en-US")} contracts traded</small></div>` : ""}</div></section>
   <div class="wrap">
   <section class="sect"><h2>Game Odds</h2>${g.k || dk ? `<div class="scroll"><table><thead><tr><th></th><th>Win, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Spread, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Total, Kalshi</th><th>${esc(dk?.book || "Book")}</th></tr></thead><tbody>${trs}</tbody></table></div>` : `<p class="empty">No odds are posted for this game yet.</p>`}</section>
+  ${gameNews(g)}
   ${cats.length ? `<section class="sect"><h2>Player Props</h2><div class="board"><nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<button data-cat="${c}">${catName(c)}</button>`).join("")}</nav><div id="bd"></div></div></section>` : g.lg in CATS && g.state === "pre" ? `<section class="sect"><h2>Player Props</h2><p class="empty" style="padding:0">Kalshi has not listed player markets for this game yet. They usually appear closer to the start.</p></section>` : ""}
   ${sr || tr ? `<section class="sect"><h2>Every Spread and Total on Kalshi</h2><div class="mk">${spread.length ? `<div class="lad"><table><thead><tr><th>Spread</th><th>Buy</th><th>Last</th><th>Volume</th></tr></thead><tbody>${spread.map(r => `<tr class="${r === sr ? "on" : ""}"><td>${esc(g[r[0]].ab)} −${r[1]}</td><td>${money(r[4])}</td><td>${money(r[5])}</td><td>${r[6].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}${g.k.total ? `<div class="lad"><table><thead><tr><th>Total</th><th>Over</th><th>Under</th><th>Volume</th></tr></thead><tbody>${g.k.total.map(r => `<tr class="${r === tr ? "on" : ""}"><td>${r[0]}</td><td>${money(r[3])}</td><td>${money(noAsk(r.slice(1)))}</td><td>${r[5].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div></section>` : ""}</div>`;
   redraw = () => { if (!cats.length) return; const c = cats.includes(gcat) ? gcat : cats[0]; document.querySelectorAll("[data-cat]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cat === c)); $("#bd").innerHTML = board(g.lg, c, id, true); };
@@ -327,6 +360,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${act.length ? `<div class="act">${act.map(([x, t]) => `<button data-x="${x}" aria-label="Remove filter ${esc(t)}">${esc(t)} ×</button>`).join("")}</div>` : ""}
   ${low.length ? `<p class="lede" style="margin:0 0 14px">${esc(names(low))} ${low.length > 1 ? "are" : "is"} also ruled out, but adding ${low.length > 1 ? "them" : "that filter"} would leave fewer than 5 games, so ${low.length > 1 ? "they are" : "it is"} not applied.</p>` : ""}
   ${rows.length ? `<div class="chart"><div class="plot">${bars.map((r, i) => `<button class="${r[stat] >= k ? "" : "m"}" data-i="${rows.indexOf(r)}" aria-label="${yr(lg, r.season)} ${when(r)} ${r.home ? "vs" : "at"} ${r.opp}: ${r[stat]}">${lab ? `<span>${r[stat]}</span>` : ""}<i style="height:${Math.max(1.5, r[stat] / max * 88)}%"></i></button>`).join("")}</div><div class="pl"><div class="thr" style="bottom:${(k - .5) / max * 88}%"><span>${k - .5}</span></div></div>${xl ? `<div class="xl" aria-hidden="true">${bars.map(r => `<span>${r.home ? "" : r.neutral ? "" : "@"}${r.opp}<br>${when(r).replace("wk ", "W")}</span>`).join("")}</div>` : `<div class="xl"><span style="text-align:left;max-width:none">Oldest</span><span style="text-align:right;max-width:none">Latest${rows.length > 40 ? " 40 shown" : ""}</span></div>`}</div>` : `<p class="empty">No games match all of those filters. Remove one to widen the search.</p>`}
+  ${p ? moveTag(p, true) : ""}
   ${dr && !["pass_int"].includes(stat) ? `<p class="fact">${esc(sp.opp.full)} ${dr[1] <= 10 ? "are tough here" : dr[1] >= (nba ? 21 : 23) ? "are soft here" : "are about average here"}: they allow ${dr[0]} ${(stat === "pra" ? "combined points, rebounds and assists" : stat === "rr_yds" ? "rush yards" : stat === "td" ? "touchdowns" : S[stat][0].replace("TDs", "touchdowns")).toLowerCase()} a game to opposing ${nba ? POSN[pl.p].toLowerCase().slice(0, -1) : pl.p}s, ranked ${dr[1]} of ${nba ? 30 : 32} (1 allows the fewest).${ar ? ` Adjusted for ${nba ? "minutes and schedule: " : "opponents faced: "}${dnum(ar[0], stat)}${nba ? " per 48 minutes" : ""}, ranked ${ar[1]}. <a href="#${lg}-defense-${pl.p.toLowerCase()}">Defense vs Position</a>` : ""}</p>` : ""}
   ${p && p.r.length > 1 ? `<h2>Every Kalshi Line</h2><div class="scroll"><table class="splits"><thead><tr><th>Line</th><th>Price</th><th>Hit rate</th><th>Hits</th><th>Edge</th></tr></thead><tbody>${p.r.map(r => { const x = rate(rows, stat, r[0]); return `<tr><td><button data-k="${r[0]}" aria-pressed="${r[0] === k}">${r[0]}+</button></td><td>${money(r[3])}</td><td>${x == null ? "–" : Math.round(x) + "%"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${hitsOf(rows, stat, r[0])} of ${rows.length}</td><td>${edgeHTML(x != null && live(r[3]) ? x - r[3] : null)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
@@ -536,6 +570,7 @@ app.addEventListener("click", e => {
   else if ("k" in d) { K.k = +d.k; redraw(); }
   else if ("split" in d) { F = { ...F0(), w: "all", mates: F.mates, ...JSON.parse(d.split) }; syncF(); redraw(); $("#lines").scrollIntoView({ block: "start" }); }
   else if ("mm" in d) { F.mates = { ...F.mates, [d.mm]: F.mates[d.mm] === "with" ? "without" : "with" }; redraw(); }
+  else if (b.id === "newsmore") { const o = $("#news").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Show Less" : "Show More News"; }
   else if (b.id === "outs") { const { use } = outFilter(gctx.pid, gctx.g), on = b.getAttribute("aria-pressed") === "true", m = { ...F.mates }; for (const i in use) if (on) delete m[i]; else m[i] = "without"; F.mates = m; redraw(); }
   else if ("x" in d) { if (/^m\d/.test(d.x)) { const m = { ...F.mates }; delete m[d.x.slice(1)]; F.mates = m; } else F[d.x] = ""; syncF(); redraw(); }
   else if (b.id === "fopen") { const o = $("#filt").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Hide Filters" : "Show Filters"; }

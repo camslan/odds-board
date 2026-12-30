@@ -569,6 +569,173 @@ def nba_injuries():
     return out
 
 
+# ---------------------------------------------------------------- news and what it did to the lines
+UTC = dt.timezone.utc
+def when(z): return dt.datetime.fromisoformat(z.replace("Z", "+00:00")).timestamp()
+def iso(ts): return dt.datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+KIND = {"Out": "out", "Injured Reserve": "out", "Suspension": "out", "Physically Unable to Perform": "out", "Doubtful": "doubt", "Questionable": "quest", "Day-To-Day": "quest"}
+IS_NEWS = re.compile(r"\b(rul\w* out|(?:is|are|be|remains?) out|out (?:for|vs|against|at least|until|with|indefinitely|\d)|sits?|injur\w*|trad(?:e|es|ed|ing)|acquir\w*|sign(?:s|ed|ing)?|waiv\w*|releas\w*|suspend\w*|return\w*|questionable|doubtful|sidelined|activat\w*|IR|surgery|MRI|sprain\w*|strain\w*|fractur\w*|torn|concussion|debut|start(?:s|er|ing)?|bench\w*|miss(?:es|ing)?|rest)\b", re.I)
+SAYS_OUT = re.compile(r"\b(out|miss\w*|sit\w*|sidelined|IR|injured reserve|suspend\w*|doubtful|surgery|rest)\b", re.I)
+IS_TRADE = re.compile(r"\b(trad(?:e|es|ed)|acquir\w*|lands?|ships?|deal(?:s|t)?)\b", re.I)
+NOT_NEWS = re.compile(r"fantasy|\bodds\b|\bbets?\b|betting|rankings?|\bpicks\b|sued|lawsuit|\bfine[ds]?\b|how to watch|where to watch|power|mock|grades?|coach|\bGM\b|buzz|latest on|calls out|scores? \d+|in style|reaction|preview|takeaways|proposals|\?$|^why |^what |^how ", re.I)
+
+def injury_feed(path):
+    out = {}
+    for t in get_json(f"{ESPN}/{path}/injuries").get("injuries", []):
+        for i in t.get("injuries", []):
+            m = next((re.search(r"/id/(\d+)", l.get("href", "")) for l in i["athlete"].get("links", []) if "/id/" in l.get("href", "")), None)
+            if m: out[m.group(1)] = dict(s=i.get("status") or "", d=i["date"], ty=(i.get("details") or {}).get("type") or "")
+    return out
+
+
+def implied(rungs):
+    """Where a ladder of (line, price) crosses 50 cents, or None if it never does."""
+    rungs = sorted(rungs)
+    for (k0, p0), (k1, p1) in zip(rungs, rungs[1:]):
+        if p0 >= 50 >= p1 and p0 > p1: return round(k0 + (p0 - 50) / (p0 - p1) * (k1 - k0) - .5, 1)      # 20+ means over 19.5
+
+
+def candles(tickers, a, b):
+    """Kalshi's price history, one entry per minute that changed: ticker -> [(time, mid)]. Only two-sided quotes no wider than 12 cents count."""
+    out = {}
+    for i in range(0, len(tickers), 50):
+        d = get_json(f"{KALSHI}/markets/candlesticks?market_tickers={','.join(tickers[i:i + 50])}&start_ts={int(a)}&end_ts={int(b)}&period_interval=1&include_latest_before_start=true")
+        for m in d.get("markets", []):
+            c = []
+            for x in m.get("candlesticks", []):
+                lo, hi = (float((x.get(k) or {}).get("close_dollars") or 0) * 100 for k in ("yes_bid", "yes_ask"))
+                if lo > 0 and hi < 100 and hi - lo <= 12: c.append((x["end_period_ts"], (lo + hi) / 2))
+            out[m["market_ticker"]] = c
+        time.sleep(.3)
+    return out
+
+
+BEFORE, AFTER, CHECK = 15 * 60, 45 * 60, 60 * 60
+def impact(ev, props, games, now, nxt):
+    """Compare each teammate's prices 15 minutes before the news with 45 minutes after. A move is credited to the news only when it is
+    4 cents or more and at least twice whatever the price had drifted in the hour before that."""
+    g = games.get(ev["gid"])
+    if not g: return None
+    t0 = when(ev["t"]) - BEFORE; t1 = min(when(ev["t1"]) + AFTER, now, when(g["utc"]), nxt or 1e12)
+    if t1 <= when(ev["t"]): return None
+    at = lambda c, t: next((v for ts, v in reversed(c) if ts <= t), None)
+    want = [p for p in props if p["gid"] == ev["gid"] and p["team"] == ev["team"] and p["pid"] not in ev["p"]]
+    side = 0 if g["away"]["ab"] == ev["team"] else 1
+    near = {id(p): sorted(p["r"], key=lambda r: abs((r[2] + r[3]) / 2 - 50))[:5] for p in want}
+    ml, tot = ((g.get("k") or {}).get("ml") or [None, None])[side], sorted((g.get("k") or {}).get("total") or [], key=lambda r: abs((r[2] + r[3]) / 2 - 50))[:4]
+    tk = [r[1] for p in want for r in near[id(p)]] + ([ml[0]] if ml else []) + [r[1] for r in tot]
+    if not tk: return None
+    C = candles(list(dict.fromkeys(tk)), t0 - CHECK, t1); moves = []
+    for p in want:
+        L = [(r[0], *(at(C.get(r[1], []), t) for t in (t0 - CHECK, t0, t1))) for r in near[id(p)]]; L = [x for x in L if x[2] is not None and x[3] is not None]
+        if not L: continue
+        mid3 = sorted(L, key=lambda x: abs(x[2] - 50))[:3]; med = lambda v: sorted(v)[len(v) // 2]
+        d, drift = med([x[3] - x[2] for x in mid3]), med([x[2] - x[1] if x[1] is not None else 0 for x in mid3]); k, _, b, a = mid3[0]
+        if abs(d) >= 4 and abs(d) >= 2 * abs(drift) and (a - b) * d > 0:
+            moves.append(dict(pid=p["pid"], s=p["s"], k=k, b=round(b), a=round(a), lb=implied([(x[0], x[2]) for x in L]), la=implied([(x[0], x[3]) for x in L]), d=round(d, 1)))
+    out = dict(frm=iso(t0), to=iso(t1), moves=sorted(moves, key=lambda m: -abs(m["d"])))
+    if ml:
+        b, a = (at(C.get(ml[0], []), t) for t in (t0, t1))
+        if b is not None and a is not None: out["win"] = [round(b), round(a)]
+    b, a = (implied([(r[0] + .5, v) for r in tot if (v := at(C.get(r[1], []), t)) is not None]) for t in (t0, t1))
+    if b and a: out["tot"] = [b, a]
+    return out
+
+
+def build_news(lg, players, props, games, stats, state, now):
+    """players: page id -> dict(n, t, e). Returns the feed, newest first. state is kept between runs so only changes count as news."""
+    path = LEAGUES[lg]["path"]; feed, by = injury_feed(path), {v["e"]: k for k, v in players.items() if v.get("e")}
+    st = state.setdefault(lg, {}); old, events = st.get("seen"), st.setdefault("events", []); G = {g["id"]: g for g in games if g["lg"] == lg}
+    cur = {e: v for e, v in feed.items() if e in by}
+    ci, si = stats["cols"].index("min" if lg == "nba" else "snap") + 2, stats["season"]
+    recent = {}
+    for i, g in enumerate(stats["games"]):
+        for t in (g[6], g[7]): recent[t] = i
+    def role(pid):      # average minutes or snap share this season
+        v = [r[ci] or 0 for r in players[pid]["g"] if stats["games"][r[0]][0] == si]; return sum(v) / len(v) if v else 0
+    def add(pid, kind, t, ty):
+        if any(pid in e["p"] and e["kind"] == kind and abs(when(e["t"]) - when(t)) < 12 * 3600 for e in events): return
+        events.append(dict(kind=kind, t=t, t1=t, p=[pid], ty={pid: ty}, team=players[pid]["t"]))
+    floor = dict(out=12, doubt=12, quest=28, back=15) if lg == "nba" else dict(out=25, doubt=25, quest=55, back=30)
+    for e, v in cur.items():
+        kind, pid = KIND.get(v["s"]), by[e]; was = KIND.get(old[e]["s"]) if old and e in old else None
+        if not kind or now - when(v["d"]) > 36 * 3600 or role(pid) < floor[kind]: continue
+        # with no earlier state to compare, "out" is news only if he played in his team's last game
+        fresh = kind != was if old is not None else kind != "quest" and any(r[0] == recent.get(players[pid]["t"]) for r in players[pid]["g"][-1:])
+        if fresh: add(pid, kind, v["d"], v["ty"])
+    for e, v in (old or {}).items():
+        if KIND.get(v["s"]) and not KIND.get(cur.get(e, {}).get("s")) and e in by and len(feed) > 20 and role(by[e]) >= floor["back"]:
+            z = cur.get(e, {}).get("d"); add(by[e], "back", z if z and now - when(z) < 6 * 3600 else iso(now), v["ty"])
+    st["seen"] = cur; st["events"] = events = [e for e in events if now - when(e["t"]) < 48 * 3600]
+
+    # same team, same kind of news, within an hour = one item
+    groups = []
+    for e in sorted(events, key=lambda e: e["t"]):
+        g = next((x for x in groups if x["team"] == e["team"] and x["kind"] == e["kind"] and when(e["t"]) - when(x["t1"]) < 3600), None)
+        if g: g["p"] += [q for q in e["p"] if q not in g["p"]]; g["ty"].update(e["ty"]); g["t1"] = e["t"]
+        else: groups.append(json.loads(json.dumps(e)))
+    done = st.setdefault("done", {})
+    for g in groups:
+        nx = sorted((x for x in G.values() if g["team"] in (x["away"]["ab"], x["home"]["ab"]) and when(x["utc"]) > when(g["t"])), key=lambda x: x["utc"])
+        g["gid"] = nx[0]["id"] if nx else None; g["id"] = f"{g['team']}-{g['kind']}-{g['t']}-{len(g['p'])}"
+        if g["id"] in done and (done[g["id"]][2] or not nx or now > when(G[done[g["id"]][1]]["utc"] if done[g["id"]][1] in G else nx[0]["utc"])):
+            g["imp"], g["gid"] = done[g["id"]][:2]; continue      # settled, or the game has started and its markets are closing
+        if g["kind"] == "quest" or not g["gid"]: continue
+        later = [when(x["t"]) - BEFORE for x in groups if x["team"] == g["team"] and when(x["t"]) > when(g["t1"])]
+        try:
+            g["imp"] = impact(g, props, G, now, min(later) if later else None)
+            done[g["id"]] = [g["imp"], g["gid"], now > when(g["t1"]) + AFTER + 300]
+        except Exception as e: log(f"! {lg} line moves {g['team']}: {e!r}")
+    st["done"] = {k: v for k, v in done.items() if any(k == g["id"] for g in groups)}
+
+    # ESPN headlines: attach to the matching item, or stand alone. The feed is only about a day deep, so they are remembered between runs.
+    heads = st.get("heads"); first = heads is None; heads = heads or {}
+    def read(url):
+        for a in get_json(url).get("articles", []):
+            h, t = a.get("headline") or "", a.get("published")
+            if a.get("type") != "HeadlineNews" or not t or NOT_NEWS.search(h): continue
+            trade = bool(IS_TRADE.search(h)); cats = a.get("categories", [])
+            if not trade and not IS_NEWS.search(h): continue
+            who = list(dict.fromkeys(by[str(c["athleteId"])] for c in cats if c.get("type") == "athlete" and str(c.get("athleteId")) in by))
+            if who: heads[str(a.get("id") or h)] = dict(h=h, t=t, u=((a.get("links") or {}).get("web") or {}).get("href"), trade=trade, who=who)
+    read(f"{ESPN}/{path}/news?limit=50")
+    if first:            # a cold start also reads each team's page, which goes back further
+        def quiet(u):
+            try: read(u)
+            except Exception as e: log("! team news:", repr(e)[:80])
+        with ThreadPoolExecutor(5) as ex: list(ex.map(quiet, [f"{ESPN}/{path}/news?team={i}&limit=30" for i in (range(1, 31) if lg == "nba" else [*range(1, 31), 33, 34])]))
+    st["heads"] = heads = {k: a for k, a in heads.items() if now - when(a["t"]) < 72 * 3600}
+    alone = []
+    for a in sorted(heads.values(), key=lambda a: a["t"], reverse=True):
+        m = None if a["trade"] else next((g for g in groups if g["kind"] != "back" and (g["kind"] == "quest" or SAYS_OUT.search(a["h"])) and set(g["p"]) & set(a["who"]) and abs(when(g["t"]) - when(a["t"])) < 8 * 3600), None)
+        if m:
+            if "h" not in m: m["h"], m["u"], m["who"] = a["h"], a["u"], a["who"]
+        elif a["trade"]:
+            if not any(x["kind"] == "trade" and set(x["p"]) & set(a["who"]) for x in alone): alone.append(dict(kind="trade", t=a["t"], h=a["h"], u=a["u"], p=a["who"][:4]))
+        elif now - when(a["t"]) < 36 * 3600 and not any(x["p"][:1] == a["who"][:1] for x in alone): alone.append(dict(kind="news", t=a["t"], h=a["h"], u=a["u"], p=a["who"][:3]))
+    # a player whose team changed since the last run, and trades ESPN logged without a headline
+    was = st.get("teams") or {}; moved = st.setdefault("moved", [])
+    for k, v in players.items():
+        if was.get(k) and v["t"] and was[k] != v["t"] and role(k) >= floor["out"]: moved.append(dict(kind="trade", t=iso(now), p=[k], h=f"{v['n']} moves from {stats['teams'].get(was[k], was[k])} to {stats['teams'].get(v['t'], v['t'])}"))
+    st["teams"] = {k: v["t"] for k, v in players.items()}; st["moved"] = moved = [x for x in moved if now - when(x["t"]) < 72 * 3600]
+    extra = list(moved)
+    try:
+        for x in get_json(f"{ESPN}/{path}/transactions?limit=100").get("transactions", []):
+            de = x["description"]; who = [k for k, v in players.items() if v["n"] in de]
+            if who and now - when(x["date"]) < 72 * 3600 and re.search(r"\btraded\b|\bacquired\b.* (from|in exchange)", de, re.I): extra.append(dict(kind="trade", t=x["date"], day=1, h=f"{x['team']['displayName']}: {de}", p=who[:4]))
+    except Exception as e: log(f"! {lg} transactions: {e!r}")
+    for x in extra:
+        if not any(y["kind"] == "trade" and set(x["p"]) & set(y["p"]) for y in alone): alone.append(x)
+    for g in groups:     # someone the same headline names may have moved on his own news
+        for m in (g.get("imp") or {}).get("moves", []): m["own"] = int(m["pid"] in g.get("who", []))
+        g.pop("who", None)
+    trades = [x for x in alone if x["kind"] == "trade"][:4]; keep = trades + [x for x in alone if x["kind"] == "news"][:6]
+    out = sorted(groups + keep, key=lambda x: x.get("t1", x["t"]), reverse=True)[:18]
+    for g in out: g.pop("id", None)
+    log(f"{lg} news: {len(out)} items, {sum(len((g.get('imp') or {}).get('moves', [])) for g in out)} line moves")
+    return out
+
+
 # ---------------------------------------------------------------- images
 def sprite(name, urls, w, h, pad=False):
     """Pack many small pictures into one WebP sheet. urls: {key: url}. Returns {key: index}."""
@@ -662,8 +829,16 @@ def build(odds_only=False, auto=False):
     used, logs, slots, shooters = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs"), nbas.pop("slots"), nbas.pop("shooters")
     nbas["players"] = {p["id"]: dict(n=p["n"], p=slots.get(p["id"]) or {"G": "SG", "C": "C"}.get(p["p"][-1:], "SF"), s=shooters.get(p["id"]), t=p["t"], tid=p["tid"], no=p["no"], e=p["id"], inj=hurt.get(p["id"]), g=logs.get(p["id"], []))
                        for p in nba if p["id"] in used or any(nbas["games"][r[0]][0] == nbas["season"] for r in logs.get(p["id"], []))}
+    news, now = {}, time.time(); keep = CACHE / "news.json"
+    try: state = json.loads(keep.read_text())
+    except Exception: state = {}
+    for lg, S in (("nfl", nfl), ("nba", nbas)):
+        if lg not in active: continue
+        try: news[lg] = build_news(lg, S["players"], [dict(p, team=S["players"][p["pid"]]["t"]) for p in props if p["lg"] == lg and p["pid"] in S["players"]], games, S, state, now)
+        except Exception as e: log(f"! {lg} news: {e!r}")
+    keep.write_text(json.dumps(state))
     data = dict(built=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), days=days, next=nxt, leagues=[[k, v["name"], v["path"], v["q"]] for k, v in LEAGUES.items()],
-                games=games, props=props, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
+                games=games, props=props, news=news, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
     tmp = SITE / "data.js.tmp"
     tmp.write_text("window.DATA=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/") + ";\n"); tmp.replace(SITE / "data.js")
     log(f"wrote site/data.js ({(SITE / 'data.js').stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")
