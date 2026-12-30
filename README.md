@@ -58,3 +58,6 @@ filtering by favorite, underdog or total.
   A defense's adjusted figure is its average after taking out how strong the offenses it faced are. Offense strength is
   pulled toward average by two games' worth so early weeks do not overreact. Playoffs are not counted.
 - Rank 1 is the hardest matchup for the offense, 32 the easiest (for interceptions and sacks, 1 = forces the most).
+- Player pages show the opponent's numbers for that position, and how the players with the biggest workload (attempts, carries
+  plus targets, or targets) did in its last five games. Def Rank in the prop lists is the season-long adjusted rank for that
+  stat; Anytime TD uses expected touchdowns (rushing touchdowns for quarterbacks).
