@@ -9,13 +9,13 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -43,3 +43,20 @@ jobs:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # GitHub's schedule above is best effort and can go hours without firing, so each run also starts the next.
+  # Only one timer exists at a time: a newer run cancels the older timer. To stop refreshing, disable this
+  # workflow on the Actions tab.
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+    concurrency:
+      group: next-refresh
+      cancel-in-progress: true
+    steps:
+      - run: sleep 580
+      - run: gh workflow run refresh.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -20,8 +20,9 @@ The first run downloads images and takes a few minutes. Kalshi rate-limits, so t
 
 ## Hosted refresh
 `.github/workflows/refresh.yml` rebuilds the site about every 10 minutes and deploys it to GitHub Pages. In the
-repository settings, Pages source must be "GitHub Actions". GitHub can start scheduled runs late when busy, and pauses
-schedules in a public repository after 60 days without a commit (Actions tab, Enable workflow, turns it back on).
+repository settings, Pages source must be "GitHub Actions". Each run starts the next one about 10
+minutes later; GitHub's own schedule is only a backup that restarts the chain. To stop, disable the workflow on the
+Actions tab. To restart, enable it and press "Run workflow".
 
 ## Definitions
 - **The line**: the Kalshi threshold priced closest to 50%. Every other threshold is on the player page.
