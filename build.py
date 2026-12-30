@@ -727,6 +727,9 @@ def build_news(lg, players, props, games, stats, state, now):
     for x in extra:
         if not any(y["kind"] == "trade" and set(x["p"]) & set(y["p"]) for y in alone): alone.append(x)
     for g in groups:     # someone the same headline names may have moved on his own news
+        if lg == "nba" and g.get("imp"):      # in basketball a move matters only if the implied line itself shifted by 1.5 or more
+            shift = lambda m: round(abs(m["la"] - m["lb"]), 1) if m["la"] is not None and m["lb"] is not None else 0
+            g["imp"] = dict(g["imp"], moves=sorted((m for m in g["imp"]["moves"] if shift(m) >= 1.5), key=lambda m: -shift(m)))
         for m in (g.get("imp") or {}).get("moves", []): m["own"] = int(m["pid"] in g.get("who", []))
         g.pop("who", None)
     trades = [x for x in alone if x["kind"] == "trade"][:4]; keep = trades + [x for x in alone if x["kind"] == "news"][:6]

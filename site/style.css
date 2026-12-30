@@ -150,3 +150,5 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 @media(max-width:560px){.board .who p:has(.mt){white-space:normal}}
 .mv b{text-align:right}.full>.lede{margin-bottom:12px}
 @media(min-width:760px){.full .nm{display:grid;grid-template-columns:1fr 1fr;column-gap:44px}.full .nm p{grid-column:1/-1}}
+/* win price after the team's own injury news; on the favorite's inverted tile the two shades swap */
+.odd.iup{color:light-dark(#0a7a3d,#66d694)}.odd.idn{color:light-dark(#d5001f,#ff6b74)}.odd.fav.iup{color:light-dark(#66d694,#0a7a3d)}.odd.fav.idn{color:light-dark(#ff8272,#c2001c)}

@@ -161,12 +161,18 @@ function board(lg, cat, gid, wide) {
 const count = (lg, d) => D.games.filter(g => g.lg === lg && g.day === d).length;
 const defaultLeague = () => LG().find(l => count(l, today())) || LG().map(l => [l, D.games.find(g => g.lg === l && g.day > today())?.day || "9"]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)[0][0];
 let pick = {}, cbbf = "";
-function odd(main, sub, fav) { return `<div class="odd${fav ? " fav" : ""}">${main}${sub ? `<small${fav ? ' style="color:inherit"' : ""}>${sub}</small>` : ""}</div>`; }
+function odd(main, sub, fav, inj) { return `<div class="odd${fav ? " fav" : ""}${inj ? inj.d > 0 ? " iup" : " idn" : ""}"${inj ? ` title="${esc(inj.t)}"` : ""}>${main}${inj ? `<span class="vh">. ${esc(inj.t)}</span>` : ""}${sub ? `<small${fav ? ' style="color:inherit"' : ""}>${sub}</small>` : ""}</div>`; }
+// how a team's win price moved after its own injury news, or null
+function injMove(g, ab) {
+  if (g.state !== "pre") return null;
+  const xs = news(g.lg).filter(n => n.gid === g.id && n.team === ab && n.imp?.win && n.imp.win[0] !== n.imp.win[1]), d = xs.reduce((a, n) => a + n.imp.win[1] - n.imp.win[0], 0);
+  return Math.abs(d) >= 2 ? { d, t: `${d > 0 ? "Up" : "Down"} ${Math.abs(d)}¢ after ${xs.map(n => whyOf(g.lg, n)).join("; ")}` } : null;
+}
 function gameCard(g) {
   const l = lines(g), fav = l.mid && l.mid[0] !== l.mid[1] ? (l.mid[0] > l.mid[1] ? 0 : 1) : -1, inplay = g.state === "in", done = g.state === "post";
   const row = (s, i) => { const t = g[s];
     return `<div class="team${done && !t.win && (g.away.win || g.home.win) ? " lost" : ""}">${logo(g.lg, t)}<div><strong>${t.rank ? `<sup>${t.rank}</sup>` : ""}${esc(t.short)}</strong><small>${esc(t.rec)}</small></div>${t.score != null ? `<em>${esc(t.score)}</em>` : ""}</div>
-    ${odd(money(l.ml[i]), "", i === fav)}${l.sp ? odd(sgn(l.sp[i][0]), money(l.sp[i][1])) : odd("–")}${l.tot ? odd((i ? "U " : "O ") + l.tot[i][0], money(l.tot[i][1])) : odd("–")}`; };
+    ${odd(money(l.ml[i]), "", i === fav, l.ml[i] == null ? null : injMove(g, t.ab))}${l.sp ? odd(sgn(l.sp[i][0]), money(l.sp[i][1])) : odd("–")}${l.tot ? odd((i ? "U " : "O ") + l.tot[i][0], money(l.tot[i][1])) : odd("–")}`; };
   const dk = g.dk && g.dk.spread != null ? `${esc(g.dk.book)}: ${g.dk.spread === 0 ? "PK" : esc((g.dk.spread < 0 ? g.home : g.away).ab) + " −" + Math.abs(g.dk.spread)}${g.dk.total ? `, total ${g.dk.total}` : ""}` : "";
   const np = P.filter(p => p.gid === g.id).length;
   return `<a class="game" href="#game-${g.id}"><div class="gt"><div class="h${inplay ? " live" : ""}">${g.state === "pre" ? `<b style="color:var(--ink)">${clock(g)}</b>${g.tv ? " · " + esc(g.tv) : ""}` : esc(g.status)}</div><div class="h">Win</div><div class="h">Spread</div><div class="h">Total</div>${row("away", 0)}${row("home", 1)}</div>
@@ -214,7 +220,7 @@ const moveText = m => lineMove(m) ? `${m.lb} → ${m.la}` : `${money(m.b)} → $
 const moveRow = m => { const pl = person(m.pid); if (!pl) return ""; const up = m.d > 0; return `<a class="mv" href="#player-${m.pid}-${slug(m.s)}"><span>${esc(pl.n)}${m.own ? "*" : ""} <small>${m.s === "pra" ? "PRA" : S[m.s][0]}</small></span><b class="${up ? "up" : "dn"}">${up ? "▲" : "▼"} ${moveText(m)}</b><small>${m.s === "td" && m.k === 1 ? "" : m.k + "+ "}${money(m.b)} → ${money(m.a)}</small></a>`; };
 function newsItem(lg, n, full) {
   const i = n.imp, mv = i?.moves || [], seen = new Set(), best = full ? mv : mv.filter(m => !seen.has(m.pid) && seen.add(m.pid)).slice(0, 3), t = n.t1 || n.t, g = G[n.gid], pid = n.p.find(x => D[lg].players[x]);
-  const w = i?.win && Math.abs(i.win[1] - i.win[0]) >= 2 ? `${esc(n.team)} to win ${money(i.win[0])} → ${money(i.win[1])}` : "", o = i?.tot && Math.abs(i.tot[1] - i.tot[0]) >= 1 ? `Total ${i.tot[0]} → ${i.tot[1]}` : "";
+  const w = full && i?.win && Math.abs(i.win[1] - i.win[0]) >= 2 ? `${esc(n.team)} to win ${money(i.win[0])} → ${money(i.win[1])}` : "", o = full && i?.tot && Math.abs(i.tot[1] - i.tot[0]) >= 1 ? `Total ${i.tot[0]} → ${i.tot[1]}` : "";
   const h = esc(titleOf(lg, n)), fresh = !n.day && Date.now() - new Date(t) < 36e5;
   return `<article class="nw_"><div class="nh">${pid ? `<a href="#player-${pid}" aria-label="${esc(D[lg].players[pid].n)}">${head(pid, 44)}</a>` : ""}<div><p class="nk ${n.kind}">${KINDT[n.kind]}${fresh ? ' <b>New</b>' : ""}<small>${n.day ? dayName(n.t.slice(0, 10), { month: "short", day: "numeric" }) : ago(t)}</small></p><h3>${n.u ? `<a href="${esc(n.u)}" target="_blank" rel="noopener">${h}</a>` : h}</h3></div></div>
   ${best.length || w || o ? `<div class="nm"><p>Lines moved after this</p>${best.map(moveRow).join("")}${w || o ? `<p class="gm">${[w, o].filter(Boolean).join(" · ")}</p>` : ""}${best.some(m => m.own) ? `<p>* Also named in this news, so the move may be partly about this player.</p>` : ""}${!full && g && mv.length > best.length ? `<a class="more" href="#game-${g.id}">See all ${mv.length} moves</a>` : ""}</div>` : ""}</article>`;
@@ -225,7 +231,7 @@ function newsRail(lg) {
 }
 function gameNews(g) {
   const xs = news(g.lg).filter(n => n.gid === g.id || !n.gid && n.kind !== "news" && n.p.some(p => [g.away.ab, g.home.ab].includes(D[g.lg].players[p]?.t)));
-  return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. It is only listed if the price moved at least 4¢, and at least twice as much as it had in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
+  return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. A prop is only listed if ${g.lg === "nba" ? "its implied line shifted by at least 1.5 and " : ""}its price moved at least 4¢, at least twice as much as in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
 }
 const moveTag = (p, long) => { const x = MV[p.pid + p.s + p.gid]; if (!x) return ""; const { m, n } = x, lg = lgOf(p.pid), amt = lineMove(m) ? n1(Math.abs(m.la - m.lb)) : Math.abs(m.a - m.b) + "¢"; return long ? `<p class="fact"><b class="${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} Line move:</b> ${S[m.s][0]} went ${lineMove(m) ? `from an implied line of ${m.lb} to ${m.la}` : ""}${lineMove(m) ? ", and " : ""}${m.k}+ went from ${money(m.b)} to ${money(m.a)} after ${esc(whyOf(lg, n))} (${ago(n.t1 || n.t)}).${m.own ? " This player was named in the same news, so the move may be partly about that." : ""} <a href="#game-${p.gid}">See all moves</a></p>` : `, <span class="mt ${m.d > 0 ? "up" : "dn"}">${m.d > 0 ? "▲" : "▼"} ${amt} after ${esc(whyOf(lg, n))}</span>`; };
 
