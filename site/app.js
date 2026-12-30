@@ -350,7 +350,7 @@ const DCOLS = {
 };
 DCOLS.TE = DCOLS.WR;
 const OVER = [["Pass Yds", "QB", "pass_yds", "Passing yards"], ["Pass TD", "QB", "pass_td", "Passing touchdowns"], ["RB Rush", "RB", "rush_yds", "Rushing yards to running backs"], ["RB Rec", "RB", "rec_yds", "Receiving yards to running backs"], ["WR Rec", "WR", "rec_yds", "Receiving yards to wide receivers"], ["TE Rec", "TE", "rec_yds", "Receiving yards to tight ends"], ...["QB", "RB", "WR", "TE"].map(x => [x + " FPTS", x, "fp", "Fantasy points to " + POSN[x].toLowerCase()])];
-const V = { adj: true, w: "s", sc: "1", ...store.get("dvp", {}), sort: 0, desc: true, open: "" };
+const V = { adj: true, w: "s", sc: "0.5", ...store.get("dvp2", {}), sort: 0, desc: true, open: "" };
 let fits = {};
 /* Opponent adjustment. Every game is read as: league average + how good that offense is + how giving that defense is. The two sides are solved together,
    so a defense is credited for whom it held down, not just for how much. Offenses are pulled slightly to average (two games' worth) so September does not overreact. */
@@ -398,7 +398,7 @@ function defensePage(lg, sub_) {
   const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === String(v) ? " selected" : ""}>${t}</option>`).join("");
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Defense vs Position</h1>${sub(lg, 2)}</div><div class="board dvp">
   <nav class="pills scroll" aria-label="Position"><a href="#${lg}-defense"${pos ? "" : ' aria-current="page"'}>Overview</a>${Object.keys(POSN).map(p => `<a href="#${lg}-defense-${p.toLowerCase()}"${p === pos ? ' aria-current="page"' : ""}>${p}</a>`).join("")}</nav>
-  <div class="ctl scroll"><button class="tog" data-dv="adj" aria-pressed="${V.adj}">Adjusted for Opponent</button><select id="v-w" aria-label="Games counted">${opt({ s: "This season", 8: "Last 8 games", 4: "Last 4 games" }, V.w)}</select><select id="v-sc" aria-label="Fantasy scoring">${opt({ 1: "PPR", 0.5: "Half PPR", 0: "Standard" }, V.sc)}</select></div>
+  <div class="ctl scroll"><button class="tog" data-dv="adj" aria-pressed="${V.adj}">Adjusted for Opponent</button><select id="v-w" aria-label="Games counted">${opt({ s: "This season", 8: "Last 8 games", 4: "Last 4 games" }, V.w)}</select><select id="v-sc" aria-label="Fantasy scoring">${opt({ "0.5": "Half PPR", "1.0": "PPR", "0.0": "Standard" }, V.sc)}</select></div>
   <div id="dv"></div></div></div>`;
   redraw = () => {
     const teams = Object.keys(D[lg].teams), m = V.adj ? "adj" : "raw", data = Object.fromEntries(teams.map(t => [t, cols.map(c => allowed(lg, c[1], c[2], t)?.[m] ?? null)]));
@@ -433,7 +433,7 @@ function route() {
   last = h;
 }
 const rerender = () => { const y = scrollY; route(); scrollTo(0, y); };
-const saveV = () => { store.set("dvp", { adj: V.adj, w: V.w, sc: V.sc }); redraw(); };
+const saveV = () => { store.set("dvp2", { adj: V.adj, w: V.w, sc: V.sc }); redraw(); };
 const saveB = () => { store.set("board", B); redraw(); };
 app.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
