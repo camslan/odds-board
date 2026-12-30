@@ -114,3 +114,4 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{font-weight:500;colo
 #tip{position:fixed;z-index:40;background:#fff;color:#111;border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.4;pointer-events:none;box-shadow:0 6px 24px #0008;max-width:260px}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px;margin-top:44px;padding-block:22px 40px}footer p{max-width:85ch;margin-bottom:6px}.pp+*{margin:0}
 @media(prefers-reduced-motion:no-preference){.game,.plot i{transition:border-color .15s,height .25s}}
+@media(max-width:560px){.game{padding-inline:11px}.gt{grid-template-columns:minmax(0,1fr) repeat(3,56px);gap:5px 4px}.team{gap:7px}.team .logo{--s:26px!important}.team strong{font-size:15px;font-stretch:88%}.team em{font-size:19px;padding-right:2px}.odd{font-size:14px;font-stretch:88%}}
