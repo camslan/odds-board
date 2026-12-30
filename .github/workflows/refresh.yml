@@ -35,6 +35,8 @@ jobs:
       - run: pip install -q -r requirements.txt
       # If Kalshi or ESPN is down this fails, and the last good page stays up with its real timestamp.
       - run: python build.py --auto
+      # Browsers keep files for 10 minutes. New names make a reload pick up new code and odds at once.
+      - run: sed -i -E "s/(app\.js|style\.css|data\.js)\"/\1?v=${GITHUB_RUN_ID}\"/" site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
