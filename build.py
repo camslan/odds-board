@@ -10,6 +10,8 @@ Sources
   Schedules, scores, DraftKings lines, logos, headshots : ESPN public JSON
   Game odds and player props                            : Kalshi public market data
   NFL game logs, snaps, injuries, historical spreads    : nflverse (nflreadpy)
+  NBA game logs                                         : sportsdataverse data releases
+  NBA closing spreads, rosters, injuries                : ESPN public JSON
 """
 import argparse, datetime as dt, gzip, http.server, io, json, re, threading, time, unicodedata
 import urllib.error, urllib.request
@@ -38,7 +40,7 @@ PROPS = {
     "nfl": {"pass_yds": "KXNFLPASSYDS", "pass_td": "KXNFLPASSTDS", "pass_att": "KXNFLPASSATT", "pass_cmp": "KXNFLPASSCOMP",
             "pass_int": "KXNFLPASSINT", "rush_yds": "KXNFLRSHYDS", "rush_att": "KXNFLRSHATT", "rec_yds": "KXNFLRECYDS",
             "rec": "KXNFLREC", "rr_yds": "KXNFLRRYDS", "td": "KXNFLTD"},
-    "nba": {"pts": "KXNBAPTS", "ast": "KXNBAAST", "reb": "KXNBAREB", "fg3": "KXNBA3PT"},
+    "nba": {"pts": "KXNBAPTS", "ast": "KXNBAAST", "reb": "KXNBAREB", "fg3": "KXNBA3PT", "pra": "KXNBAPRA", "stl": "KXNBASTL", "blk": "KXNBABLK"},
 }
 # ESPN / Kalshi abbreviations that differ from nflverse
 NFL_ABBR = {"LAR": "LA", "WSH": "WAS", "JAC": "JAX"}
@@ -344,6 +346,79 @@ def load_nba_rosters():
     with ThreadPoolExecutor(5) as ex: return [p for r in ex.map(one, range(1, 31)) for p in r]
 
 
+# ---------------------------------------------------------------- NBA stats (same shape as the NFL block, so the page treats them alike)
+NBA_FILES = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_player_boxscores/player_box_{}.parquet"
+NBA_SRC = dict(min="minutes", pts="points", reb="rebounds", ast="assists", fg3="three_point_field_goals_made", fg3a="three_point_field_goals_attempted",
+               fga="field_goals_attempted", fta="free_throws_attempted", stl="steals", blk="blocks", tov="turnovers", st="starter")
+NBA_TEAMS = range(1, 31)      # leaves out All-Star teams
+
+
+def nba_lines(ids):
+    """Closing [home spread, total] for past games, one ESPN page each. Finished games never change, so each is fetched once."""
+    p, seed = CACHE / "nba_lines.json", ROOT / "seed" / "nba_lines.json"
+    have = {**(json.loads(seed.read_text()) if seed.exists() else {}), **(json.loads(p.read_text()) if p.exists() else {})}
+    todo = [i for i in ids if i not in have]
+
+    def one(i):
+        try: d = get_json(f"{ESPN}/basketball/nba/summary?event={i}")
+        except Exception as e: return i, e
+        o = next((x for x in d.get("pickcenter") or [] if x.get("spread") is not None), None)
+        return i, [o.get("spread"), o.get("overUnder")] if o else None
+    with ThreadPoolExecutor(8) as ex: got = list(ex.map(one, todo))
+    bad = [i for i, v in got if isinstance(v, Exception)]
+    have.update({i: v for i, v in got if not isinstance(v, Exception)})
+    if todo: log(f"nba: looked up {len(todo)} closing lines" + (f", {len(bad)} failed and will be retried" if bad else ""))
+    p.write_text(json.dumps(have, separators=(",", ":"))); return have
+
+
+def build_nba():
+    import pandas as pd
+    now = dt.datetime.now(ET); last = now.year + (now.month >= 10)
+    parts = []
+    for y in (last - 1, last):
+        try: parts.append(pd.read_parquet(io.BytesIO(fetch(NBA_FILES.format(y)))))
+        except Exception as e: log(f"! nba {y}: {e}")
+    b = pd.concat(parts, ignore_index=True); season = int(b.season.max())
+    b = b[b.season_type.isin([2, 3, 5]) & b.team_id.isin(NBA_TEAMS) & b.opponent_team_id.isin(NBA_TEAMS)].copy()
+    b["date"] = b.game_date.astype(str); b["gid"] = b.game_id.astype(str)
+    t = b.drop_duplicates(["gid", "team_id"]).sort_values(["date", "gid"])
+    d = pd.to_datetime(t.date)
+    rest = dict(zip(zip(t.gid, t.team_id), d.groupby([t.season, t.team_id]).diff().dt.days))      # 1 = second night of a back-to-back
+    lines = nba_lines(list(dict.fromkeys(t.gid)))
+    num = lambda v: None if v is None or pd.isna(v) else (int(v) if float(v).is_integer() else round(float(v), 1))
+    G, gi = [], {}
+    for gid, x in t.groupby("gid", sort=False):
+        s = {q.home_away: q for q in x.itertuples()}
+        if len(s) != 2: continue
+        a, h = s["away"], s["home"]; sp, tot = lines.get(gid) or (None, None)
+        gi[gid] = len(G)
+        G.append([int(h.season), None, {2: "REG", 3: "PO", 5: "PI"}[h.season_type], h.date, "", None, a.team_abbreviation, h.team_abbreviation, num(a.team_score), num(h.team_score),
+                  -sp if sp else sp, tot, None, 0, num(rest[gid, a.team_id]), num(rest[gid, h.team_id]), 0, None, None])
+    b = b[(b.minutes > 0) & b.gid.isin(gi)].drop_duplicates(["gid", "athlete_id"]).copy()          # sat out = not a game, same as the NFL side
+    cols = list(NBA_SRC); b["g"] = b.gid.map(gi); b["pid"] = b.athlete_id.astype(int).astype(str)
+    for k, c in NBA_SRC.items(): b[k] = b[c].fillna(0).astype(int)
+    b["pos"] = b.athlete_position_abbreviation.fillna("").str[-1:].where(lambda v: v.isin(["G", "F", "C"]), "F")
+    logs = {pid: [[int(q.g), q.team_abbreviation] + [int(getattr(q, k)) for k in cols] for q in x.itertuples()] for pid, x in b.sort_values("g").groupby("pid")}
+    b["pra"] = b.pts + b.reb + b.ast; D = {}; stats = ["pts", "reb", "ast", "fg3", "pra", "stl", "blk"]
+    reg = b[b.season_type == 2]; ng = reg.groupby(["season", "opponent_team_abbreviation"]).gid.nunique()
+    for (y, pos), x in reg.groupby(["season", "pos"]):
+        tot = x.groupby("opponent_team_abbreviation")[stats].sum(); n = ng.loc[y].reindex(tot.index)
+        for s in stats:
+            v = tot[s] / n
+            for opp, a, k in zip(v.index, v, v.rank(method="min")): D.setdefault(str(y), {}).setdefault(pos, {}).setdefault(s, {})[opp] = [round(float(a), 1), int(k)]
+    log(f"nba: {len(logs)} players, {len(b)} game logs, {sum(g[10] is not None for g in G)} of {len(G)} games with a spread, through {t.date.max()}")
+    return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D)
+
+
+def nba_injuries():
+    out = {}
+    for t in get_json(f"{ESPN}/basketball/nba/injuries").get("injuries", []):
+        for i in t.get("injuries", []):
+            m = next((re.search(r"/id/(\d+)", l.get("href", "")) for l in i["athlete"].get("links", []) if "/id/" in l.get("href", "")), None)
+            if m and i.get("status") in ("Out", "Day-To-Day", "Doubtful", "Questionable"): out[m.group(1)] = [None, i["status"], (i.get("details") or {}).get("type") or ""]
+    return out
+
+
 # ---------------------------------------------------------------- images
 def sprite(name, urls, w, h, pad=False):
     """Pack many small pictures into one WebP sheet. urls: {key: url}. Returns {key: index}."""
@@ -405,9 +480,11 @@ def build_sprites(games, nfl, nba):
 # ---------------------------------------------------------------- build
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(3) as ex:
+    with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 24, load_nba_rosters)
+        f_nbas = ex.submit(cached, "nba", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_nbai = ex.submit(cached, "nba_injuries", .5, nba_injuries)
         games, nxt, days = load_schedule()
         mk = {}
         active = {g["lg"] for g in games}
@@ -415,7 +492,9 @@ def build(odds_only=False, auto=False):
             if lg not in active: continue
             for kind in ("game", "spread", "total"): mk[lg, kind] = cached(L[kind], 0, partial(kalshi_series, L[kind]), auto)
             for s, tk in PROPS.get(lg, {}).items(): mk[lg, s] = cached(tk, 0, partial(kalshi_series, tk), auto)
-        nfl, nba = f_nfl.result(), f_nba.result()
+        nfl, nba, nbas = f_nfl.result(), f_nba.result(), f_nbas.result()
+        try: hurt = f_nbai.result()
+        except Exception as e: hurt = {}; log("! nba injuries:", e)
     props = []
     for lg in LEAGUES:
         if lg not in active: continue
@@ -430,9 +509,11 @@ def build(odds_only=False, auto=False):
     for g in games: g.pop("_code", None)
     log(f"props: {len(props)} player lines")
     sprites = build_sprites(games, nfl, nba)
-    used = {p["pid"] for p in props if p["lg"] == "nba"}
+    used, logs = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs")
+    nbas["players"] = {p["id"]: dict(n=p["n"], p=p["p"][-1:] or "F", t=p["t"], tid=p["tid"], no=p["no"], e=p["id"], inj=hurt.get(p["id"]), g=logs.get(p["id"], []))
+                       for p in nba if p["id"] in used or any(nbas["games"][r[0]][0] == nbas["season"] for r in logs.get(p["id"], []))}
     data = dict(built=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), days=days, next=nxt, leagues=[[k, v["name"], v["path"], v["q"]] for k, v in LEAGUES.items()],
-                games=games, props=props, nfl=nfl, nba={p["id"]: p for p in nba if p["id"] in used}, sprites=sprites, cdn=CDN)
+                games=games, props=props, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
     tmp = SITE / "data.js.tmp"
     tmp.write_text("window.DATA=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/") + ";\n"); tmp.replace(SITE / "data.js")
     log(f"wrote site/data.js ({(SITE / 'data.js').stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")

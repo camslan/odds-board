@@ -1,6 +1,6 @@
 # Odds board
 
-A static HTML sports odds dashboard: daily schedule, Kalshi prices, and NFL player props with hit rates and filters.
+A static HTML sports odds dashboard: daily schedule, Kalshi prices, and NFL and NBA player props with hit rates and filters.
 
     pip install -r requirements.txt
     python build.py --serve        # http://localhost:8000, odds refresh every 10 minutes
@@ -12,6 +12,8 @@ The first run downloads images and takes a few minutes. Kalshi rate-limits, so t
 |---|---|
 | Schedules, scores, DraftKings lines, logos, headshots | ESPN public JSON (unofficial) |
 | Win, spread, total and player prop prices | Kalshi public market data, no key needed |
+| NBA game logs | sportsdataverse data releases |
+| NBA closing spreads, rosters, injuries | ESPN public JSON; past spreads are saved in `seed/nba_lines.json` |
 | NFL game logs, snaps, injuries, past spreads | nflverse, through `nflreadpy` |
 
 - `build.py` writes `site/data.js` and the picture sheets in `site/img/`.
@@ -28,9 +30,10 @@ Actions tab. To restart, enable it and press "Run workflow".
 - **The line**: the Kalshi threshold priced closest to 50%. Every other threshold is on the player page.
 - **Price**: the cost to buy Yes now (the ask), before fees.
 - **Edge**: hit rate minus price, in points. It describes the past; it is not a projection.
-- **Games counted**: any game with an offensive snap, so a player who played without a catch counts as 0.
+- **Games counted**: any NBA game with a minute played, or NFL game with an offensive snap, so a player who played without a catch counts as 0.
 - **Filters**: applied before the sample. "Last 10" plus "Home" means the last 10 home games.
 - **Favorite / underdog**: closing spread from nflverse for past games.
 - **Defense ranks**: per-game average allowed to that position over the whole regular season, 1 = fewest.
 
-NBA props show Kalshi lines and headshots only. Game logs and hit rates are not connected yet.
+NBA covers this season and last. ESPN has no spreads for October and November 2025, so those games drop out when
+filtering by favorite, underdog or total.
