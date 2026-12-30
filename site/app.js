@@ -189,7 +189,7 @@ function schedule(lg) {
     const top = xs.filter(x => !seen.has(x.p.pid) && seen.add(x.p.pid)).slice(0, 7);
     if (top.length) rail = `<aside class="board"><h2>Hottest props this week</h2><p class="lede">Best hit rate over the last 10 games.</p><div style="margin-top:10px">${top.map(rowHTML).join("")}</div><a class="pills" style="margin-top:10px" href="#nfl-props"><span>See all Player Props</span></a></aside>`;
   }
-  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div>${rail}</div>` : body}</div>`;
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div>${rail}</div>` : body}</div>`;
   scrollTo0(".days", "[aria-pressed=true]");
 }
 const scrollTo0 = (box, sel) => { const b = $(box), s = b?.querySelector(sel); if (s) b.scrollLeft = s.offsetLeft - b.offsetLeft - 40; };
@@ -217,7 +217,7 @@ function gamePage(id) {
   const trs = ["away", "home"].map((s, i) => `<tr><td>${esc(g[s].ab)}</td><td>${money(l.ml[i])}</td><td>${dk ? am(dk.ml[i]) : "–"}</td><td>${l.sp ? `${sgn(l.sp[i][0])} <span style="color:var(--mute)">${money(l.sp[i][1])}</span>` : "–"}</td><td>${dsp(i)}</td><td>${l.tot ? `${i ? "U" : "O"} ${l.tot[i][0]} <span style="color:var(--mute)">${money(l.tot[i][1])}</span>` : "–"}</td><td>${dk?.total ? (i ? "U " : "O ") + dk.total : "–"}</td></tr>`).join("");
   const sr = near(g.k?.spread, 2), tr = near(g.k?.total, 1);
   const spread = [...(g.k?.spread || [])].sort((a, b) => a[0] === b[0] ? (a[0] === "away" ? b[1] - a[1] : a[1] - b[1]) : a[0] === "away" ? -1 : 1);
-  app.innerHTML = `<section class="hero" style="--ca:#${esc(g.away.color)};--ch:#${esc(g.home.color)}"><div class="wrap"><a class="back" href="#${g.lg}">‹ ${lname(g.lg)} schedule</a>
+  app.innerHTML = `<section class="hero" style="--ca:#${esc(g.away.color)};--ch:#${esc(g.home.color)}"><div class="wrap"><a class="back" href="#${g.lg}">‹ ${lname(g.lg)} Schedule</a>
   <div class="vs">${tm("away")}<div class="mid">${done ? `<strong class="sc">${esc(g.away.score)} – ${esc(g.home.score)}</strong>${esc(g.status)}` : `<strong>${clock(g)}</strong>${longDay(g.day)}`}<br>${esc(g.tv)}${g.venue ? `<br>${esc(g.venue)}` : ""}${g.note ? `<br>${esc(g.note)}` : ""}</div>${tm("home")}</div>
   ${pr != null && g.state !== "post" ? `<div class="prob"><p><span>${Math.round(pr)}%</span><span>${100 - Math.round(pr)}%</span></p><div><i style="width:${pr}%;background:#${esc(g.away.color)}"></i><i style="width:${100 - pr}%;background:#${esc(g.home.color)}"></i></div><small>Kalshi chance to win, from ${Math.round(g.k.ml[0][4] + g.k.ml[1][4]).toLocaleString("en-US")} contracts traded</small></div>` : ""}</div></section>
   <div class="wrap">
@@ -300,7 +300,7 @@ function nbaPlayer(pid, sk) {
   <div class="mk">${mk.map(p => `<div><h2 style="margin-top:8px">${S[p.s][0]}</h2><table><thead><tr><th>Line</th><th>Buy Yes</th><th>Last</th><th>Volume</th></tr></thead><tbody>${p.r.map(r => `<tr><td>${r[0]}+</td><td>${money(r[3])}</td><td>${money(r[4])}</td><td>${r[5].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>`).join("")}</div>
   <p class="fact">NBA game logs, hit rates and filters are not set up yet. This page shows Kalshi’s current lines only.</p></div></div>`; redraw = () => {};
 }
-const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}</p><p><a href="#today" style="text-decoration:underline">Go to today’s schedule</a></p></div>`; redraw = () => {}; };
+const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}</p><p><a href="#today" style="text-decoration:underline">Go to today’s Schedule</a></p></div>`; redraw = () => {}; };
 
 /* ------------------------------------------------ router + events */
 let last = null;
