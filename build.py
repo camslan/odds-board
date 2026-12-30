@@ -415,7 +415,7 @@ def nba_injuries():
     for t in get_json(f"{ESPN}/basketball/nba/injuries").get("injuries", []):
         for i in t.get("injuries", []):
             m = next((re.search(r"/id/(\d+)", l.get("href", "")) for l in i["athlete"].get("links", []) if "/id/" in l.get("href", "")), None)
-            if m and i.get("status") in ("Out", "Day-To-Day", "Doubtful", "Questionable"): out[m.group(1)] = [None, i["status"], (i.get("details") or {}).get("type") or ""]
+            if m and i.get("status") in ("Out", "Day-To-Day", "Doubtful", "Questionable"): out[m.group(1)] = [None, i["status"], (i.get("details") or {}).get("type") or "", (i.get("details") or {}).get("returnDate")]
     return out
 
 
@@ -482,9 +482,9 @@ def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl", 1e9 if odds_only else 6 if auto else 0, build_nfl)
-        f_nba = ex.submit(cached, "nba_rosters", 24, load_nba_rosters)
+        f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba", 1e9 if odds_only else 3 if auto else 0, build_nba)
-        f_nbai = ex.submit(cached, "nba_injuries", .5, nba_injuries)
+        f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule()
         mk = {}
         active = {g["lg"] for g in games}

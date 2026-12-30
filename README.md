@@ -37,3 +37,13 @@ Actions tab. To restart, enable it and press "Run workflow".
 
 NBA covers this season and last. ESPN has no spreads for October and November 2025, so those games drop out when
 filtering by favorite, underdog or total.
+
+## Ruled-out teammates (NBA)
+
+- ESPN's injury report and all 30 rosters are read again on every refresh. "Out" counts as ruled out; day to day does not.
+  A player whose expected return date is on or before game day is not treated as out, even if still listed "Out".
+- Player pages and the props board only count games that ruled-out teammates missed. This covers teammates averaging 15+
+  minutes for the team, added in order of minutes, and skips any that would leave fewer than 5 games (8 for Hottest Props).
+- "Team" means today's roster, so a traded player stops counting as ruled out for the old team at the next refresh.
+- "Without" ignores seasons before that teammate first played for the team.
+- Props for players who are out themselves are hidden.
