@@ -55,6 +55,13 @@ filtering by favorite, underdog or total.
 - "Without" ignores seasons before that teammate first played for the team.
 - Props for players who are out themselves are hidden.
 
+## Without a quarterback (NFL)
+
+- Running back, receiver and tight end pages list the team's quarterbacks this season.
+  Tapping one filters everything on the page. If that leaves under 5 games this season, the sample widens to every season loaded.
+- A quarterback counts as playing only with half the offensive snaps or more, so a game they left early counts as without them.
+- Nothing is applied automatically: the page has no source yet for who is ruled out in the NFL.
+
 ## Role changes and team totals (NBA)
 
 - **Role Without** compares a player's averages in the games all of the teammates filtered out missed with his other games for

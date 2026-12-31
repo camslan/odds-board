@@ -512,7 +512,23 @@ const FILTERS = { nfl: NFLF, nba: NBAF };
 const MINS = { min: "Minutes, at least", fga: "Shots taken, at least", fg3a: "Threes taken, at least", fta: "Free throws, at least", rush_att: "Carries, at least", tgt: "Targets, at least", pass_att: "Pass attempts, at least", snap: "Snap share %, at least" };
 /* Teammates. "Team" is always today's roster, so a player who is traded stops being a teammate, and stops counting as ruled out, at the next refresh. */
 let played = {};
-const gamesOf = (lg, id) => played[id] ??= new Map(D[lg].players[id].g.map(x => [x[0], x[1]]));      // game -> team he played it for
+// game -> team they played it for. A quarterback counts only with half the snaps or more: one who left early, or took a few snaps, was not that game's quarterback.
+const gamesOf = (lg, id) => played[id] ??= (() => {
+  const { players, cols } = D[lg], p = players[id], sn = cols.indexOf("snap") + 2, at = cols.indexOf("pass_att") + 2;
+  return new Map((lg === "nfl" && p.p === "QB" ? p.g.filter(x => x[sn] == null ? x[at] >= 15 : x[sn] >= 50) : p.g).map(x => [x[0], x[1]]));
+})();
+function qbsOf(pid) {     // this season's quarterbacks on a runner's or receiver's team, most games together first: [id, games without]
+  const pl = person(pid); if (lgOf(pid) !== "nfl" || pl.p === "QB") return [];
+  const all = gameLog(pid), n = (i, m) => withMates(all, pl, { [i]: m }).length;
+  return Object.entries(D.nfl.players).filter(([, x]) => x.p === "QB" && x.g.some(r => r[1] === pl.t && D.nfl.games[r[0]][0] === D.nfl.season))
+    .map(([i]) => [i, n(i, "without"), n(i, "with")]).filter(x => x[1] && x[2] >= 2).sort((a, b) => b[2] - a[2]);
+}
+function setMate(i, m) {      // m "" removes. With under 5 such games this season, look at every season, and go back when the filter comes off
+  const t = { ...F.mates }; if (m) t[i] = m; else delete t[i];
+  if (F.wide) { F.w = "s"; F.wide = false; }
+  F.mates = t; if (lgOf(gctx.pid) === "nfl" && F.w === "s" && Object.keys(t).length && filtered(gctx.pid, "td", F).length < 5) { F.w = "all"; F.wide = true; }
+  syncF(); redraw();
+}
 function withMates(rows, pl, mates) {
   const ids = Object.keys(mates || {}); if (!ids.length || !rows.length) return rows;
   // seasons before a teammate first played here say nothing about life without him
@@ -566,7 +582,7 @@ function playerPage(pid, sk) {
   if (Fp !== pid) { F = F0(); F.mates = outFilter(pid, g).use; if (Object.keys(F.mates).length && take(withMates(all, pl, F.mates), "s").length < 5) F.w = "all"; Fp = pid; if (all.filter(r => r.season === D[lg].season).length < 4) F.w = "all"; K = null; }
   if (K?.s !== stat) K = { s: stat, k: p ? mainRung(p)?.[0] : stat === "td" ? 1 : Math.max(1, Math.ceil(med(all.slice(0, 16).map(r => r[stat])) || 1)) };
   const sp = g && spot(g, pl), mates = Object.entries(D[lg].players).filter(([i, x]) => i !== pid && x.g.filter(r => r[1] === pl.t).length >= 3 && (x.t === pl.t || x.g.some(r => r[1] === pl.t && D[lg].games[r[0]][0] === D[lg].season))).sort((a, b) => a[1].n.localeCompare(b[1].n));
-  const mopt = f => mates.filter(([, x]) => f(x)).map(([i, x]) => `<option value="${i} ">${esc(x.n)} (${esc(x.p)})</option>`).join(""), grp = (t, h) => h ? `<optgroup label="${t}">${h}</optgroup>` : "", ro = ruledOut(lg, pl, g).filter(i => i !== pid)
+  const mopt = f => mates.filter(([, x]) => f(x)).map(([i, x]) => `<option value="${i} ">${esc(x.n)} (${esc(x.p)})</option>`).join(""), grp = (t, h) => h ? `<optgroup label="${t}">${h}</optgroup>` : "", ro = ruledOut(lg, pl, g).filter(i => i !== pid), qbs = qbsOf(pid), isQ = x => !nba && x.p === "QB";
   const opps = [...new Set(all.map(r => r.opp))].sort(), acts = nba ? { min: 1, fga: 1, fg3a: 1, fta: 1 } : { rush_att: all.some(r => r.rush_att > 2), tgt: all.some(r => r.tgt > 1), pass_att: pl.p === "QB", snap: true };
   const sel = (id, label, o, v, any = "Any") => `<label>${label}<select id="f-${id}">${any ? `<option value="">${any}</option>` : ""}${Object.entries(o).map(([k, t]) => `<option value="${k}"${k === String(v) ? " selected" : ""}>${esc(Array.isArray(t) ? t[0] : t)}</option>`).join("")}</select></label>`;
   app.innerHTML = `<div class="pp"><div class="wrap" style="padding-top:18px"><a class="back" href="#${g ? "game-" + g.id : lg + "-props"}">‹ ${g ? `${esc(g.away.ab)} at ${esc(g.home.ab)}` : "Player Props"}</a>
@@ -575,11 +591,12 @@ function playerPage(pid, sk) {
   <div class="lines scroll" id="lines">${p ? p.r.map(r => `<button data-k="${r[0]}">${r[0]}+<small>${money(r[3])}</small></button>`).join("") : ""}<label>${p ? "Or any number" : "No Kalshi line. Set your own"} <input type="number" id="k" min="0" step="1" inputmode="numeric"></label></div>
   <div class="pgrid board"><div id="res"></div><aside class="filt" id="filt"><h2>Filter Games<span><button id="fopen" aria-expanded="false" aria-controls="fg">Show Filters</button><button id="clear">Clear All</button></span></h2>
   ${sp && (sp.fav != null || sp.home || sp.away) ? `<button class="tog" id="same" aria-pressed="false">Match ${nba ? "This Game" : "This Week"}<small>${[sp.home ? "Home" : sp.away ? "Away" : "", sp.fav == null ? "" : sp.fav ? "favorite" : "underdog"].filter(Boolean).join(", ")}</small></button>` : ""}
+  ${qbs.length ? `<div class="qbs"><h3>Without Quarterback</h3><div>${qbs.map(([i]) => `<button data-qb="${i}" aria-pressed="false" aria-label="Without ${esc(D.nfl.players[i].n)}">${esc(D.nfl.players[i].n)}</button>`).join("")}</div></div>` : ""}
   <div class="fg" id="fg">${sel("w", "Sample", samplesFor(lg), F.w, "").replace("<label>", '<label class="full">')}${Object.entries(FILTERS[lg]).map(([k, [t, o]]) => sel(k, t, o, F[k])).join("")}
   ${Object.entries(MINS).filter(([k]) => acts[k]).map(([k, t]) => `<label>${t}<input id="f-${k}" type="number" min="0" inputmode="numeric" placeholder="Any" value="${F[k]}"></label>`).join("")}
   ${sel("opp", "Opponent", Object.fromEntries(opps.map(o => [o, o])), F.opp)}</div>
   <div class="mates"><h3>Teammates</h3>${ro.length ? `<button class="tog" id="outs" aria-pressed="false">Without Ruled-Out Teammates<small>${ro.map(i => esc(D[lg].players[i].n)).join(", ")}</small></button>` : nba && g ? `<p>No regulars on ${esc(pl.t)} are ruled out for this game.</p>` : ""}<div id="mlist"></div>
-  <label>Add a Teammate<select id="mateadd"><option value="">Choose a player</option>${grp("Ruled out", mopt(x => x.t === pl.t && nba && isOut(x, g)))}${grp("On the team", mopt(x => x.t === pl.t && !(nba && isOut(x, g))))}${grp("No longer on the team", mopt(x => x.t !== pl.t))}</select></label></div></aside></div></div></div>`;
+  <label>Add a Teammate<select id="mateadd"><option value="">Choose a player</option>${grp("Ruled out", mopt(x => x.t === pl.t && nba && isOut(x, g)))}${grp("Quarterbacks", mopt(isQ))}${grp("On the team", mopt(x => !isQ(x) && x.t === pl.t && !(nba && isOut(x, g))))}${grp("No longer on the team", mopt(x => !isQ(x) && x.t !== pl.t))}</select></label></div></aside></div></div></div>`;
   gctx = { pid, g }; redraw = () => playerResults(pid, pl, stat, p, g, sp); redraw(); scrollTo0("#lines", "[aria-pressed=true]"); scrollTo0("#stats", "[aria-current]");
 }
 /* stats whose chart also shows the chances behind them, as a gray bar behind each colored one: [column, what they are, its label] */
@@ -595,11 +612,12 @@ function playerResults(pid, pl, stat, p, g, sp) {
   const act = [...Object.keys(FL).filter(x => F[x]).map(x => [x, FL[x][1][F[x]][0] + (x === "def" ? " defenses" : "")]), ...Object.keys(MINS).filter(x => F[x] !== "").map(x => [x, MINS[x].replace(", at least", "") + ` ${F[x]}+`]), ...(F.opp ? [["opp", "vs " + F.opp]] : []), ...Object.entries(F.mates).map(([i, m]) => ["m" + i, `${m === "with" ? "With" : "Without"} ${D[lg].players[i].n}`])];
   const of = outFilter(pid, g), want = Object.keys(of.use), low = of.skip.filter(i => !(i in F.mates)), names = a => a.map(i => D[lg].players[i].n).join(" and ");
   $("#outs")?.setAttribute("aria-pressed", want.length > 0 && want.every(i => F.mates[i] === "without"));
+  document.querySelectorAll("[data-qb]").forEach(b => b.setAttribute("aria-pressed", F.mates[b.dataset.qb] === "without"));
   $("#mlist").innerHTML = Object.entries(F.mates).map(([i, m]) => `<div class="mate"><span>${esc(D[lg].players[i].n)}${inj(D[lg].players[i], 1)}</span><button data-mm="${i}" aria-label="Change to ${m === "with" ? "without" : "with"} ${esc(D[lg].players[i].n)}">${m === "with" ? "With" : "Without"}</button><button data-x="m${i}" aria-label="Remove ${esc(D[lg].players[i].n)}">×</button></div>`).join("");
   const bars = rows.slice(0, 40).reverse(), ch = nba && CHANCES[stat] && rows.some(r => r[CHANCES[stat][0]] != null) && CHANCES[stat], cv = r => ch ? chances(r, stat) : null, ticks = axis(Math.max(1, k, ...bars.map(r => Math.max(r[stat], cv(r) || 0))), ch ? 8 : 5), max = ticks.at(-1), bw = ($("#res").clientWidth - 78) / bars.length, lab = bw >= (ch ? 34 : 18), xl = bw >= 29.5;      // 78: room for the axis on the left and the line on the right
   const dr = g && defRank(lg, D[lg].season, pl.p, stat, sp.opp.ab);
   const split = [["Last 5", { w: "5" }], ["Last 10", { w: "10" }], ["This season", { w: "s" }], ["Home", { venue: "home" }], ["Away", { venue: "away" }], ["Favorite", { role: "fav" }], ["Underdog", { role: "dog" }], ["Wins", { res: "w" }], ["Losses", { res: "l" }], ["Top 10 defenses", { def: "tough" }], ["Bottom 10 defenses", { def: "soft" }], ...(nba ? [["Back-to-back", { when: "b2b" }], ["Two or more days off", { when: "long" }], ["30+ minutes", { min: "30" }]] : pl.p === "RB" ? [["15+ carries", { rush_att: "15" }]] : pl.p === "QB" ? [["35+ attempts", { pass_att: "35" }]] : [["7+ targets", { tgt: "7" }]])];
-  const tid = [...new Set([...Object.keys(F.mates), ...want, ...low])], tm = tid.flatMap(i => [["Without " + D[lg].players[i].n, { [i]: "without" }], ["With " + D[lg].players[i].n, { [i]: "with" }]]);
+  const tid = [...new Set([...Object.keys(F.mates), ...want, ...low, ...qbsOf(pid).map(x => x[0])])], tm = tid.flatMap(i => [["Without " + D[lg].players[i].n, { [i]: "without" }], ["With " + D[lg].players[i].n, { [i]: "with" }]]);
   if (Object.keys(F.mates).length > 1) tm.unshift(["Your teammate filters together", F.mates]);
   const ar = dr && dvpRank(lg, pl.p, stat, sp.opp.ab);
   const cells = (r, s, line) => { const n = r.length, x = rate(r, s, line); return `<td>${n ? Math.round(x) + "%" : "–"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${n ? `${hitsOf(r, s, line)} of ${n}` : "0"}</td><td>${n1(avg(r.map(q => q[s])))}</td>`; };
@@ -614,7 +632,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${nba ? roleHTML(pid, stat, F.mates) : ""}
   ${p && p.r.length > 1 ? `<h2>Every Kalshi Line</h2><div class="scroll"><table class="splits"><thead><tr><th>Line</th><th>Price</th><th>Hit rate</th><th>Hits</th><th>Edge</th></tr></thead><tbody>${p.r.map(r => { const x = rate(rows, stat, r[0]); return `<tr><td><button data-k="${r[0]}" aria-pressed="${r[0] === k}">${r[0]}+</button></td><td>${money(r[3])}</td><td>${x == null ? "–" : Math.round(x) + "%"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${hitsOf(rows, stat, r[0])} of ${rows.length}</td><td>${edgeHTML(x != null && live(r[3]) ? x - r[3] : null)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
-  ${tm.length ? `<h2>With and Without Teammates</h2><p class="lede">${samplesFor(lg).all}, ${lineText(stat, k)}, games for ${esc(pl.t)} only.</p><div class="scroll"><table class="splits"><thead><tr><th>Teammate</th><th>Hit rate</th><th>Hits</th><th>Average</th>${nba ? "<th>Min</th><th>Shots</th>" : ""}</tr></thead><tbody>${tm.map(([t, m]) => { const r = filtered(pid, stat, { ...F0(), w: "all", mates: m }); return `<tr><td>${esc(t)}</td>${cells(r, stat, k)}${nba ? `<td>${n1(avg(r.map(q => q.min)))}</td><td>${n1(avg(r.map(q => q.fga)))}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>` : ""}
+  ${tm.length ? `<h2>With and Without Teammates</h2><p class="lede">${samplesFor(lg).all}, ${lineText(stat, k)}, games for ${esc(pl.t)} only.${nba ? "" : " Tap one to filter the chart and log."}</p><div class="scroll"><table class="splits"><thead><tr><th>Teammate</th><th>Hit rate</th><th>Hits</th><th>Average</th>${nba ? "<th>Min</th><th>Shots</th>" : ""}</tr></thead><tbody>${tm.map(([t, m]) => { const r = filtered(pid, stat, { ...F0(), w: "all", mates: m }); const [i] = Object.keys(m); return `<tr><td>${nba || m === F.mates ? esc(t) : `<button data-mt="${i}" data-w="${m[i]}">${esc(t)}</button>`}</td>${cells(r, stat, k)}${nba ? `<td>${n1(avg(r.map(q => q.min)))}</td><td>${n1(avg(r.map(q => q.fga)))}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>` : ""}
   <h2>Splits for ${lineText(stat, k)}</h2><p class="lede">${samplesFor(lg).all} unless noted${Object.keys(F.mates).length ? ", with your teammate filters applied" : ""}. Tap one to filter the chart and log.</p><div class="scroll"><table class="splits"><thead><tr><th>Split</th><th>Hit rate</th><th>Hits</th><th>Average</th></tr></thead><tbody>${split.map(([t, f], i) => `<tr><td><button data-split='${esc(JSON.stringify(f))}'>${t}</button></td>${cells(filtered(pid, stat, { ...F0(), w: "all", mates: F.mates, ...f }), stat, k)}</tr>`).join("")}</tbody></table></div>
   <h2>Game Log</h2><div class="scroll"><table class="log"><thead><tr><th>Game</th><th>Spread</th><th>Result</th>${cols.map(c => `<th>${C[c]}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr><td>${nba ? shortDate(r.date) + "/" + r.date.slice(2, 4) : r.season + " " + when(r)}${nba && r.type !== "REG" ? " " + r.type : ""} ${r.home ? "vs" : r.neutral ? "vs" : "at"} ${r.opp}</td><td>${r.spread == null ? "–" : sgn(r.spread)}</td><td>${r.pf > r.pa ? "W" : r.pf < r.pa ? "L" : "T"} ${r.pf}–${r.pa}</td>${cols.map(c => `<td class="${c === stat ? r[c] >= k ? "h" : "ms" : ""}">${c === "snap" ? r[c] == null ? "–" : r[c] + "%" : r[c]}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   $("#res")._rows = rows; $("#res")._stat = stat;
@@ -897,12 +915,14 @@ app.addEventListener("click", e => {
   else if ("tog" in d) { B[d.tog] = !B[d.tog]; saveB(); }
   else if ("k" in d) { K.k = +d.k; redraw(); }
   else if ("split" in d) { F = { ...F0(), w: "all", mates: F.mates, ...JSON.parse(d.split) }; syncF(); redraw(); $("#lines").scrollIntoView({ block: "start" }); }
-  else if ("mm" in d) { F.mates = { ...F.mates, [d.mm]: F.mates[d.mm] === "with" ? "without" : "with" }; redraw(); }
+  else if ("qb" in d) setMate(d.qb, F.mates[d.qb] === "without" ? "" : "without");
+  else if ("mt" in d) { setMate(d.mt, d.w); $("#lines").scrollIntoView({ block: "start" }); }
+  else if ("mm" in d) { setMate(d.mm, F.mates[d.mm] === "with" ? "without" : "with"); }
   else if (b.id === "custom") pickGames();
   else if (b.id === "newsmore") { const o = N.open = $("#news").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Show Less" : "Show More News"; newsShow(); }
   else if ("news" in d) { if (d.news === "pause") { const off = N.off || still.matches && !N.go; N.off = !off; N.go = off; nwait = 0; store.set("newsoff", N.off); newsShow(); } else newsShow(d.news === "next" ? 1 : -1); }
   else if (b.id === "outs") { const { use } = outFilter(gctx.pid, gctx.g), on = b.getAttribute("aria-pressed") === "true", m = { ...F.mates }; for (const i in use) if (on) delete m[i]; else m[i] = "without"; F.mates = m; redraw(); }
-  else if ("x" in d) { if (/^m\d/.test(d.x)) { const m = { ...F.mates }; delete m[d.x.slice(1)]; F.mates = m; } else F[d.x] = ""; syncF(); redraw(); }
+  else if ("x" in d) { if (/^m\d/.test(d.x)) { setMate(d.x.slice(1), ""); } else { F[d.x] = ""; syncF(); redraw(); } }
   else if (b.id === "fopen") { const o = $("#filt").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Hide Filters" : "Show Filters"; }
   else if (b.id === "clear") { F = F0(); syncF(); redraw(); }
   else if (b.id === "same") { const on = b.getAttribute("aria-pressed") === "true", t = b.textContent.toLowerCase(); F.venue = on ? "" : t.includes("home") ? "home" : t.includes("away") ? "away" : ""; F.role = on ? "" : t.includes("favorite") ? "fav" : t.includes("underdog") ? "dog" : ""; if (!on) F.w = "all"; syncF(); redraw(); }
@@ -914,8 +934,8 @@ app.addEventListener("input", e => {
   else if (id === "k") { if (value !== "" && +value >= 0) { K.k = Math.round(+value); redraw(); } }
   else if (id.startsWith("v-")) { V[id.slice(2)] = value.trim(); if (id === "v-att") V.sort = 0; saveV(); }
   else if (id.startsWith("b-")) { B[id.slice(2)] = value; saveB(); }
-  else if (id === "mateadd") { const i = value.trim(); if (i) F.mates = { ...F.mates, [i]: "without" }; e.target.value = ""; redraw(); }
-  else if (id.startsWith("f-")) { F[id.slice(2)] = value.trim(); redraw(); }
+  else if (id === "mateadd") { const i = value.trim(); e.target.value = ""; if (i) setMate(i, "without"); }
+  else if (id.startsWith("f-")) { F[id.slice(2)] = value.trim(); if (id === "f-w") F.wide = false; redraw(); }
 });
 const tip = $("#tip"), showTip = e => {
   const b = e.target.closest?.("[data-i]"); if (!b) { tip.hidden = true; return; }
