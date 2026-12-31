@@ -8,7 +8,8 @@ const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const n1 = v => v == null ? "–" : (Math.round(v * 10) / 10).toLocaleString("en-US");
 const sgn = v => v > 0 ? "+" + v : v === 0 ? "PK" : "−" + -v;
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());   // US sports day
+const localDay = z => { const d = new Date(z), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };   // the visitor's own date
+const today = () => localDay(Date.now());
 const dayDate = d => new Date(d + "T12:00:00");
 const dayName = (d, o) => dayDate(d).toLocaleDateString("en-US", o);
 const longDay = d => d === today() ? "Today, " + dayName(d, { month: "long", day: "numeric" }) : dayName(d, { weekday: "long", month: "long", day: "numeric" });
@@ -16,7 +17,8 @@ const clock = g => g.tbd ? "Time TBD" : new Date(g.utc).toLocaleTimeString("en-U
 
 let D, G, P, PBY, TEAMS;
 function load() {
-  D = window.DATA; G = Object.fromEntries(D.games.map(g => [g.id, g]));
+  D = window.DATA; for (const g of D.games) { g.et ??= g.day; g.day = g.tbd ? g.et : localDay(g.utc); }      // et = the league's date, day = the visitor's
+  G = Object.fromEntries(D.games.map(g => [g.id, g]));
   P = D.props; PBY = {}; for (const p of P) (PBY[p.pid] ??= []).push(p);
   TEAMS = {}; for (const g of D.games) for (const s of ["away", "home"]) (TEAMS[g.lg + g[s].id] ??= { t: g[s], lg: g.lg, g: [] }).g.push(g);
   logs = {}; played = {}; outs = {}; fits = {}; pranks = {}; MV = {};
@@ -208,10 +210,9 @@ function wpanel(g) {         // the full forecast on the game page
 // Win price now against the price 15 minutes before today's first injury news on this game. Yesterday's news no longer counts, and a price that
 // recovers loses its color. One team at most is colored, since a rise for one is a fall for the other, and the move has to fit that team's own
 // news: down with someone out, up with someone cleared.
-const etDay = z => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(z));
 function injMove(g, ab) {
   if (g.state !== "pre" || !g.k?.ml) return null;
-  const T = today(), xs = news(g.lg).filter(n => n.gid === g.id && n.imp?.win && etDay(n.t1 || n.t) === T).sort((a, b) => new Date(a.imp.frm) - new Date(b.imp.frm)), f = xs[0]; if (!f) return null;
+  const T = today(), xs = news(g.lg).filter(n => n.gid === g.id && n.imp?.win && localDay(n.t1 || n.t) === T).sort((a, b) => new Date(a.imp.frm) - new Date(b.imp.frm)), f = xs[0]; if (!f) return null;
   const now = mid(g.k.ml[f.team === g.away.ab ? 0 : 1]); if (now == null) return null;
   const d = now - (f.imp.w0 ?? f.imp.win[0]), move = n => n.team === f.team ? d : -d;
   const fits = xs.filter(n => n.kind === "back" ? move(n) >= 2 : move(n) <= -2), last = fits.at(-1); if (last?.team !== ab) return null;
@@ -458,7 +459,7 @@ function withMates(rows, pl, mates) {
   const from = ids.map(i => { const { players, games } = D[rows[0].lg], q = players[i].g.find(z => z[1] === pl.t); return q ? games[q[0]][0] : 0; });
   return rows.filter(x => x.team === pl.t && from.every(y => x.season >= y) && ids.every(i => (gamesOf(x.lg, i).get(x.gi) === x.team) === (mates[i] === "with")));
 }
-const isOut = (pl, g) => !!pl.inj && pl.inj[0] == null && pl.inj[1] === "Out" && !(g && pl.inj[3] && pl.inj[3] <= g.day);      // expected back by game day = not ruled out
+const isOut = (pl, g) => !!pl.inj && pl.inj[0] == null && pl.inj[1] === "Out" && !(g && pl.inj[3] && pl.inj[3] <= g.et);      // expected back by game day = not ruled out
 let outs = {};
 function ruledOut(lg, pl, g) {     // regulars on this roster who will miss this game, most minutes first
   if (lg !== "nba" || !g) return [];
@@ -786,10 +787,10 @@ addEventListener("hashchange", route);
 /* ------------------------------------------------ staying fresh (skipped on claude.ai, which blocks outside requests) */
 const idle = () => !document.hidden && !/INPUT|SELECT/.test(document.activeElement?.tagName);
 async function scores() {
-  if (document.hidden) return; const t = today(); let changed = false;
+  if (document.hidden) return; let changed = false;
   for (const [lg, , path, qs] of D.leagues) {
-    if (!D.games.some(g => g.lg === lg && g.day === t && g.state !== "post" && new Date(g.utc) - Date.now() < 9e5)) continue;
-    try { const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${t.replace(/-/g, "")}&limit=300${qs}`)).json();
+    const live = D.games.filter(g => g.lg === lg && g.state !== "post" && new Date(g.utc) - Date.now() < 9e5 && Date.now() - new Date(g.utc) < 432e5);
+    for (const t of new Set(live.map(g => g.et))) try { const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${t.replace(/-/g, "")}&limit=300${qs}`)).json();
       for (const e of j.events || []) { const g = G[e.id], c = e.competitions[0]; if (!g) continue; g.state = c.status.type.state; g.status = c.status.type.shortDetail; changed = true;
         for (const x of c.competitors) { g[x.homeAway].score = g.state === "pre" ? null : x.score; g[x.homeAway].win = !!x.winner; } } } catch {}
   }
