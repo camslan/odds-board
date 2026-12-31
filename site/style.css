@@ -203,3 +203,4 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 .nt h2{white-space:nowrap}@media(max-width:380px){.nt h2{font-size:18px}.nc button{width:28px}}
 #nlist{overflow:hidden}
 @media(max-width:380px){.phead{gap:12px}.phead h1{font-size:25px;overflow-wrap:anywhere}}
+.ins p+p{margin-top:9px}.ins p{line-height:1.6}.ins .key{font-size:13px;color:var(--bm)}.ins .key a{white-space:nowrap}.rk{display:inline-block;min-width:26px;padding:0 6px;border-radius:6px;font-size:14px;line-height:20px;font-weight:750;text-align:center;color:#111;font-variant-numeric:tabular-nums}.key .rk{font-size:12px;line-height:17px;min-width:22px}.rk.good{background:var(--hit)}.rk.mid{background:#f7b53c}.rk.bad{background:#ff6a58}.wo.md{color:#f7b53c}

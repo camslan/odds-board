@@ -57,6 +57,15 @@ filtering by favorite, underdog or total.
   no table. Color marks a change of 2+ minutes, 1.5+ shots, 1+ threes or free throws taken, or 10% in the stat.
 - **Team totals** are Kalshi's KXNBATEAMTOTAL markets: points scored by one team. The line shown is the one priced closest to 50%.
 
+## NBA matchup box on a player's page
+
+- Ranks are out of 30, where 1 is the toughest matchup: 1 to 8 red, 9 to 22 yellow, 23 to 30 green. All NBA tables use the same cutoffs.
+- **Threes and points**: the player's most used shot area (and the next one, at 20% or more) with their accuracy, then the accuracy and
+  attempts the defense allows there to all positions, adjusted. Left out under 20 attempts.
+- **Rebounds and assists**: the player's share of the team's total in games played, and the total of every team that faced this defense.
+- **PRA**: how it splits into its three parts and the defense's adjusted rank in each. **Steals**: the opponent's own turnovers.
+  **Blocks**: how often the opponent's shots are blocked.
+
 ## Defense vs Position (NFL)
 
 - Regular season games of the current season, from nflverse box scores. Expected fantasy points and touchdowns come from
