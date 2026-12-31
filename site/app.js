@@ -623,7 +623,7 @@ const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}<
 const POSN = { QB: "Quarterbacks", RB: "Running Backs", WR: "Wide Receivers", TE: "Tight Ends", ALL: "All Positions", PG: "Point Guards", SG: "Shooting Guards", SF: "Small Forwards", PF: "Power Forwards", C: "Centers" };
 const POSL = { nfl: ["QB", "RB", "WR", "TE"], nba: ["PG", "SG", "SF", "PF", "C"] };
 const WINS = { nfl: { s: "This season", " 8": "Last 8 games", " 4": "Last 4 games" }, nba: { s: "This season", " 15": "Last 15 games", " 5": "Last 5 games" } };
-const soft = lg => lg === "nba" ? 23 : 25, hard = lg => 8, nTeams = lg => lg === "nba" ? 30 : 32;
+const soft = lg => lg === "nba" ? 23 : 24, hard = lg => lg === "nba" ? 8 : 9, nTeams = lg => lg === "nba" ? 30 : 32;
 // [label, position, stat, what it is]; a stat is a column, or [top, bottom, scale, decimals] for a rate. The last flag marks stats where more is worse for the offense.
 const c_ = (t, st, tip, bad) => pos => [t, pos, st, tip, bad];
 const FPX = [c_("FPTS", "fp", "Fantasy points allowed"), c_("xFPTS", "xfp", "Expected fantasy points: what an average player would score on the same chances")];
@@ -669,7 +669,7 @@ const rankOf = (vals, v, bad) => 1 + vals.filter(x => bad ? x > v + 1e-9 : x < v
 function dvpRank(lg, pos, stat, team) { if (!D[lg].dvp?.[pos]?.cols.includes(stat)) return null; const all = Object.keys(D[lg].teams).map(t => allowed(lg, pos, stat, t, "s")?.adj), v = allowed(lg, pos, stat, team, "s")?.adj; return v == null ? null : [v, rankOf(all.filter(x => x != null), v)]; }
 const dnum = (v, st) => v == null ? "–" : Array.isArray(st) ? v.toFixed(st[3]) : /td$|int$|sacks|^stl$|^blk$/.test(st) ? v.toFixed(2) : v.toFixed(1);
 const tint = (k, lg = "nfl") => k <= hard(lg) ? `background:color-mix(in srgb,var(--miss) ${Math.round(46 - k * 3)}%,transparent)` : k >= soft(lg) ? `background:color-mix(in srgb,var(--hit) ${Math.round((k - soft(lg) + 1) * 4 + 13)}%,transparent)` : "";
-const tier = (k, lg = "nba") => k <= hard(lg) ? "bad" : k < soft(lg) ? "mid" : "good", rk = (k, lg = "nba") => k == null ? "" : ` <b class="rk ${tier(k, lg)}" role="img" aria-label="rank ${k} of ${nTeams(lg)}">${k}</b>`;      // the hardest 8 matchups are red, the easiest 8 green, the rest yellow
+const tier = (k, lg = "nba") => k <= hard(lg) ? "bad" : k < soft(lg) ? "mid" : "good", rk = (k, lg = "nba") => k == null ? "" : ` <b class="rk ${tier(k, lg)}" role="img" aria-label="rank ${k} of ${nTeams(lg)}">${k}</b>`;      // the hardest matchups are red, the easiest green, the rest yellow: 8 at each end of 30 NBA teams, 9 at each end of 32 NFL teams
 function dvpLog(lg, pos, cols, team) {
   const gs = D[lg].games, ids = [...new Set(cols.flatMap(c => fit(lg, c[1], [].concat(c[2])[0]).F[team] || []).map(r => r.gi))].sort((a, b) => b - a), k = 1 - V.sc;
   const val = (p, st, gi) => { const x = (fit(lg, p, st).F[team] || []).find(r => r.gi === gi); return x && [x.raw, x.y - fit(lg, p, st).mu - fit(lg, p, st).off[x.off]]; };

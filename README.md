@@ -60,7 +60,7 @@ filtering by favorite, underdog or total.
 ## NBA matchup box on a player's page
 
 - Ranks are out of 30, where 1 is the toughest matchup: 1 to 8 red, 9 to 22 yellow, 23 to 30 green. All NBA tables use the same cutoffs.
-  The NFL box and tables work the same way out of 32: 1 to 8 red, 9 to 24 yellow, 25 to 32 green.
+  The NFL box and tables work the same way out of 32: 1 to 9 red, 10 to 23 yellow, 24 to 32 green.
 - **Threes and points**: the player's most used shot area (and the next one, at 20% or more) with their accuracy, and how the defense ranks
   at limiting attempts there, against all positions, adjusted. The most attempts allowed is "worst". Left out under 20 attempts.
 - **Rebounds and assists**: the player's share of the team's total in games played, and the total of every team that faced this defense.
