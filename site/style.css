@@ -190,3 +190,6 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 .tts{display:none;margin-top:10px;font-size:15px;color:var(--mute)}.tts b{color:var(--ink)}
 @media(max-width:760px){.tts{display:block}}@media(min-width:761px){.mk.two{grid-template-columns:1fr 1fr}}
 .gchips .all{min-width:104px}.slots{display:flex;gap:8px;align-items:center;margin-top:10px}.slots>span{flex:none;font-size:14px;color:var(--bm)}.slots button{flex:none;border:1px solid #333;background:var(--b1);border-radius:99px;padding:8px 14px;min-height:40px;font-size:14px;font-weight:600;white-space:nowrap}.slots small{font-size:13px;font-weight:400;color:var(--bm);margin-left:7px}.slots button[aria-pressed=true]{border-color:#fff;background:#303030}
+/* with a mouse there is no swiping: button rows wrap so nothing is cut off, and anything else that is too wide shows its scrollbar */
+@media(hover:hover) and (pointer:fine){.scroll,.sub{scrollbar-width:thin;scrollbar-color:#8a8a8a transparent}.scroll::-webkit-scrollbar{display:block;height:8px}.scroll::-webkit-scrollbar-thumb{background:#8a8a8a;border-radius:4px}
+.gchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));overflow:visible}.slots,.lines{flex-wrap:wrap;overflow:visible}}
