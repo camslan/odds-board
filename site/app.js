@@ -28,9 +28,9 @@ const LG = () => D.leagues.map(l => l[0]);
 const lname = k => D.leagues.find(l => l[0] === k)[1];
 
 /* ------------------------------------------------ prices (whole cents) */
-let fmt = store.get("fmt", "c");
+let fmt = store.get("fmt", "a");
 const live = p => p != null && p > 0 && p < 100;
-const money = p => { if (!live(p)) return "–"; if (fmt === "p") return Math.round(p) + "%"; if (fmt === "c") return n1(p) + "¢"; const o = p >= 50 ? -p / (100 - p) * 100 : (100 - p) / p * 100; return (o > 0 ? "+" : "−") + Math.abs(Math.round(o)); };
+const money = p => { if (!live(p)) return "–"; if (fmt === "p") return Math.round(p) + "%"; if (fmt === "c") return n1(p) + "¢"; const o = p > 50 ? -p / (100 - p) * 100 : (100 - p) / p * 100; return (o > 0 || Math.round(o) === -100 ? "+" : "−") + Math.abs(Math.round(o)); };
 const am = o => o == null ? "–" : o > 0 ? "+" + o : "−" + -o;
 // a price is [ticker, bid, ask, last, volume]
 const mid = p => p[1] > 0 && live(p[2]) && p[2] - p[1] <= 25 ? (p[1] + p[2]) / 2 : p[3] > 0 ? p[3] : live(p[2]) ? (p[1] + p[2]) / 2 : null;

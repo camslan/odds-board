@@ -186,3 +186,4 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 @media(max-width:620px){.wxp{padding:14px 12px}.wtop{grid-template-columns:auto minmax(0,1fr);gap:12px}.wf{width:62px;height:62px}.wtop dl{gap:8px}.wtop dd{font-size:23px}.wtop small{font-size:12px}.wb{grid-column:1/-1;max-width:none}.wg{grid-template-columns:44px minmax(0,1fr)}.wr b{font-size:15px}.wt b{font-size:19px}.wl{font-size:13px}.wr small{font-size:12px}}
 .wb.lr{background:var(--soft);color:var(--ink)}
 .gf>div:only-child{grid-column:1/-1}
+@media(max-width:560px){#fmt{font-stretch:80%;padding-inline:8px 2px;width:88px}}
