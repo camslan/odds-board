@@ -773,7 +773,7 @@ function insight(pid, pl, stat, opp, dr, ar) {
   } else if (stat === "blk") {
     const v = allVs("blk", opp.ab); if (v) out.push(`Across all positions, ${them} have ${v[0].toFixed(1)} shots blocked a game${rk(v[1])}.`);
   }
-  return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">Colored numbers are ranks: ${rk(1)} is the toughest matchup, ${rk(30)} the easiest.${/^(pts|fg3|ast)$/.test(stat) && D.nba.shots ? " Attempts are to all positions, adjusted for the offenses faced." : ""} <a href="#nba-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
+  return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">${/^(pts|fg3|ast)$/.test(stat) && D.nba.shots ? "Attempts are to all positions, adjusted for the offenses faced." : ""} <a href="#nba-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
 }
 /* a player's own shots beside what the opponent gives up there */
 function shotMatch(pid, pl, opp) {
