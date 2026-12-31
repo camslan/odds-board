@@ -162,11 +162,13 @@ const count = (lg, d) => D.games.filter(g => g.lg === lg && g.day === d).length;
 const defaultLeague = () => LG().find(l => count(l, today())) || LG().map(l => [l, D.games.find(g => g.lg === l && g.day > today())?.day || "9"]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)[0][0];
 let pick = {}, cbbf = "";
 function odd(main, sub, fav, inj) { return `<div class="odd${fav ? " fav" : ""}${inj ? inj.d > 0 ? " iup" : " idn" : ""}"${inj ? ` title="${esc(inj.t)}"` : ""}>${main}${inj ? `<span class="vh">. ${esc(inj.t)}</span>` : ""}${sub ? `<small${fav ? ' style="color:inherit"' : ""}>${sub}</small>` : ""}</div>`; }
-// how a team's win price moved after its own injury news, or null
+// The latest injury news that moved the win price by 2 cents or more decides which one team is colored. A rise for one team is a fall for the
+// other, so coloring both would contradict itself. The move also has to fit the news: down when someone is out, up when someone is cleared.
 function injMove(g, ab) {
   if (g.state !== "pre") return null;
-  const xs = news(g.lg).filter(n => n.gid === g.id && n.team === ab && n.imp?.win && n.imp.win[0] !== n.imp.win[1]), d = xs.reduce((a, n) => a + n.imp.win[1] - n.imp.win[0], 0);
-  return Math.abs(d) >= 2 ? { d, t: `${d > 0 ? "Up" : "Down"} ${Math.abs(d)}¢ after ${xs.map(n => whyOf(g.lg, n)).join("; ")}` } : null;
+  const n = news(g.lg).filter(n => n.gid === g.id && n.imp?.win).map(n => ({ n, d: n.imp.win[1] - n.imp.win[0] })).filter(x => x.n.kind === "back" ? x.d >= 2 : x.d <= -2)
+    .sort((a, b) => new Date(b.n.t1 || b.n.t) - new Date(a.n.t1 || a.n.t))[0];
+  return n?.n.team === ab ? { d: n.d, t: `${n.d > 0 ? "Up" : "Down"} ${Math.abs(n.d)}¢ after ${whyOf(g.lg, n.n)}` } : null;
 }
 function gameCard(g) {
   const l = lines(g), fav = l.mid && l.mid[0] !== l.mid[1] ? (l.mid[0] > l.mid[1] ? 0 : 1) : -1, inplay = g.state === "in", done = g.state === "post";
