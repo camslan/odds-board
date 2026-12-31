@@ -60,11 +60,23 @@ filtering by favorite, underdog or total.
 ## NBA matchup box on a player's page
 
 - Ranks are out of 30, where 1 is the toughest matchup: 1 to 8 red, 9 to 22 yellow, 23 to 30 green. All NBA tables use the same cutoffs.
+  The NFL box and tables work the same way out of 32: 1 to 8 red, 9 to 24 yellow, 25 to 32 green.
 - **Threes and points**: the player's most used shot area (and the next one, at 20% or more) with their accuracy, and how the defense ranks
   at limiting attempts there, against all positions, adjusted. The most attempts allowed is "worst". Left out under 20 attempts.
 - **Rebounds and assists**: the player's share of the team's total in games played, and the total of every team that faced this defense.
 - **PRA**: how it splits into its three parts and the defense's adjusted rank in each. **Steals**: the opponent's own turnovers.
   **Blocks**: how often the opponent's shots are blocked.
+
+## NFL matchup box on a player's page
+
+- Counted from nflverse play by play, regular season only (`usage` in `build.py`), leaving out sacks, spikes, kneels and two-point tries.
+  Defense ranks are attempts allowed there per game to all positions, adjusted for the offenses faced.
+- **Passing and receiving**: targeted passes by depth (behind the line, 0 to 9, 10 to 19, 20+ yards), the player's top one or two, with catch or
+  completion rate. **Rushing**: up the middle (center and guards), off tackle, around the end; quarterbacks split into scrambles and designed runs.
+- **Passing touchdowns** add the share thrown from the red zone. **Interceptions** add the player's rate next to the league's; the rank there
+  runs 1 = fewest forced, 32 = most, so green still means the prop is easier to hit. **Anytime TD** uses the share of the team's
+  red-zone chances and what the defense allows to that position.
+- Areas are left out under 50 passes, 25 carries, 15 targets or 15 quarterback runs.
 
 ## Defense vs Position (NFL)
 
