@@ -34,6 +34,11 @@ Actions tab. To restart, enable it and press "Run workflow".
 - **Filters**: applied before the sample. "Last 10" plus "Home" means the last 10 home games.
 - **Favorite / underdog**: closing spread from nflverse for past games.
 - **Picking games**: on the Player Props pages any number of games can be picked, one by one, in the Custom window, or by a start time that two or more games share (one start time at a time; picking one replaces the current picks). No pick means all games.
+- **Threes chart**: the gray bar behind each colored one is threes attempted; the colored bar is threes made.
+- **Assists chart**: the gray bar is potential assists, the NBA's count of passes a teammate shot off within one dribble. A few assists come after
+  more dribbles, so it can be slightly below assists. NBA.com publishes season totals; a public GitHub copy (`gabriel1200/site_Data`) is saved most
+  mornings, and each game is one save minus the one before. A game is left without a gray bar when a save was missed or wrong, or the assists do not match ESPN.
+  This season only.
 - **Chart axis**: ticks are whole numbers in even steps, and the top tick is at or above the tallest bar shown.
 - **Defense ranks**: per-game average allowed to that position over the whole regular season, 1 = fewest.
 

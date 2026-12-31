@@ -13,7 +13,7 @@ Sources
   NBA game logs                                         : sportsdataverse data releases
   NBA closing spreads, rosters, injuries                : ESPN public JSON
 """
-import argparse, datetime as dt, gzip, http.server, io, json, re, threading, time, unicodedata
+import argparse, datetime as dt, gzip, http.server, io, json, os, re, threading, time, unicodedata
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -643,10 +643,62 @@ def build_nba():
     dvp, beat = nba_dvp(b, season)
     try: shots, shooters = nba_shots(season, b[(b.season == season) & (b.season_type == 2)])
     except Exception as e: log(f"! nba shots: {e!r}"); shots, shooters = None, {}
+    try: pot = potential_assists(season, b)
+    except Exception as e: log(f"! nba potential assists: {e!r}"); pot = {}
+    for pid, rows in logs.items():
+        for x in rows: x.append(pot.get((pid, x[0])))
+    cols = cols + ["past"]
     names = b[b.season == season].drop_duplicates("team").set_index("team")
     log(f"nba: {len(logs)} players, {len(b)} game logs, {sum(g[10] is not None for g in G)} of {len(G)} games with a spread, through {t.date.max()}")
     return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D, dvp=dvp, beat=beat, shots=shots, shotcats=SHOTS, shooters=shooters, slots={**b.drop_duplicates("pid").set_index("pid").pos.to_dict(), **slots},
                 teams={t: f"{r.team_location} {r.team_name}" for t, r in names.sort_index().iterrows()})
+
+
+PASSING = "gabriel1200/site_Data"                                 # public copy of the NBA's passing totals, saved most mornings
+
+def potential_assists(season, b):
+    """Potential assists by game: {(player, game): count}. The source only has season totals, so each game is one morning's total minus the last.
+    Kept only when exactly one game was added, it lines up with one box score, and the assists agree."""
+    import csv, subprocess, tempfile
+    path, store = f"{season}/player_tracking/passing.csv", CACHE / "nba_passing.json"
+    old = json.loads(store.read_text()) if store.exists() else {}
+    try:
+      with tempfile.TemporaryDirectory() as d:
+        run = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True, text=True, timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}).stdout
+        run("clone", "-q", f"--shallow-since={season - 1}-10-01", "--filter=blob:none", "--no-checkout", f"https://github.com/{PASSING}", d + "/r")
+        saves = [x.split() for x in run("-C", d + "/r", "log", "--format=%H %ct", "--", path).splitlines()]
+    except Exception as e:                                        # source unreachable: keep going with the saves already here
+        saves = old.get("saves", []); log(f"! nba passing saves: {e!r}; using {len(saves)} already here")
+    def one(sha):
+        n = lambda v: int(float(v or 0))
+        return {q["PLAYER_ID"]: [q["PLAYER"], n(q["GP"]), n(q["AST"]), n(q["PotentialAST"])] for q in csv.DictReader(io.StringIO(fetch(f"https://raw.githubusercontent.com/{PASSING}/{sha}/{path}").decode())) if q.get("PLAYER_ID")}
+    with ThreadPoolExecutor(8) as ex: snaps = dict(zip([s for s, _ in saves], ex.map(lambda s: old.get("snaps", {}).get(s) or one(s), [s for s, _ in saves])))
+    store.write_text(json.dumps(dict(saves=saves, snaps=snaps)))
+    names, box, hist, out = {}, {}, {}, {}
+    now = b[(b.season == season) & (b.season_type == 2)]
+    for q in now.sort_values("date").itertuples(): names.setdefault(pname(q.athlete_display_name), set()).add(q.pid); box.setdefault(q.pid, []).append((q.date, int(q.g), int(q.ast)))
+    for sha, ts in sorted(saves, key=lambda x: int(x[1])):
+        day = dt.datetime.fromtimestamp(int(ts), ET).strftime("%Y-%m-%d")
+        for k, v in snaps[sha].items(): hist.setdefault(k, []).append((day, *v))
+    for h in hist.values():
+        ids = names.get(pname(h[-1][1]), ())
+        if len(ids) != 1: continue
+        pid = next(iter(ids)); prev, last = ("", "", 0, 0, 0), None
+        for q in h:
+            if q[2] == prev[2]:                                  # same games, new count: a correction to the latest one
+                if last and 0 < abs(q[4] - prev[4]) <= 3: out[last] += q[4] - prev[4]
+                prev = (prev[0], *q[1:]); continue                # keep the date: a game can be posted a day late
+            games, ast, pot = [x for x in box[pid] if prev[0] <= x[0] < q[0]], q[3] - prev[3], q[4] - prev[4]
+            if q[2] - prev[2] == 1 and len(games) == 1 and games[0][2] == ast and pot >= max(0, ast - 3): last = (pid, games[0][1]); out[last] = pot      # a pass counts only if the shot comes within one dribble, so it can fall a little short of assists
+            else: last = None
+            prev = q
+    tot = {}                                                      # both teams together run near 1.8 per assist; a game far from that was counted wrong at the source
+    for (pid, g), v in out.items(): t = tot.setdefault(g, [0, 0]); t[0] += v
+    for q in now.itertuples():
+        if (q.pid, int(q.g)) in out: tot[int(q.g)][1] += int(q.ast)
+    out = {k: v for k, v in out.items() if tot[k[1]][1] < 15 or 1.2 <= tot[k[1]][0] / tot[k[1]][1] <= 2.8}
+    log(f"nba potential assists: {len(out)} of {len(now)} games, {len(saves)} saves")
+    return out
 
 
 def nba_injuries():
@@ -947,7 +999,7 @@ def build(odds_only=False, auto=False):
     with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl_dvp4", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
-        f_nbas = ex.submit(cached, "nba_dvp", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_nbas = ex.submit(cached, "nba_dvp2", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule(); attach_weather(games)
