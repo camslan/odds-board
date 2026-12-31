@@ -33,7 +33,7 @@ Actions tab. To restart, enable it and press "Run workflow".
 - **Games counted**: any NBA game with a minute played, or NFL game with an offensive snap, so a player who played without a catch counts as 0.
 - **Filters**: applied before the sample. "Last 10" plus "Home" means the last 10 home games.
 - **Favorite / underdog**: closing spread from nflverse for past games.
-- **Picking games**: on the Player Props pages any number of games can be picked, one by one or by a start time that two or more games share. No pick means all games.
+- **Picking games**: on the Player Props pages any number of games can be picked, one by one, in the Custom window, or by a start time that two or more games share (one start time at a time; picking one replaces the current picks). No pick means all games.
 - **Defense ranks**: per-game average allowed to that position over the whole regular season, 1 = fewest.
 
 NBA props cover this season and last. ESPN has no spreads for October and November 2025, so those games drop out when

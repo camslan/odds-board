@@ -434,10 +434,11 @@ function propsPage(lg, cat) {
   <div class="gchips scroll" role="group" aria-label="Choose one or more games"><button class="all" data-game="">All Games<small></small></button>${gs.map(g => `<button data-game="${g.id}">${logo(lg, g.away, 20)}<span>${esc(g.away.ab)}</span><time>${when(g).replace(" ", "<br>")}</time>${logo(lg, g.home, 20)}<span>${esc(g.home.ab)}</span></button>`).join("")}</div>
   <div class="slots scroll" role="group" aria-label="Choose games by start time"><span>Start Time</span>${shared.map(x => `<button data-slot="${x.map(g => g.id).join(" ")}">${when(x[0])}<small>${x.length} games</small></button>`).join("")}<button id="custom" aria-haspopup="dialog">Custom<small></small></button></div>
   <div id="bd"></div></div></div>`;
+  const isSlot = ids => ids.length === picked.size && ids.every(i => picked.has(i));      // one start time at a time: lit only when it is exactly what is picked
   redraw = () => {
     document.querySelectorAll("[data-game]").forEach(b => b.setAttribute("aria-pressed", b.dataset.game ? picked.has(b.dataset.game) : !picked.size));
-    document.querySelectorAll("[data-slot]").forEach(b => b.setAttribute("aria-pressed", b.dataset.slot.split(" ").every(i => picked.has(i))));
-    const inSlot = new Set(shared.filter(x => x.every(g => picked.has(g.id))).flat().map(g => g.id)), own = [...picked].some(i => !inSlot.has(i));      // picks that no start time button accounts for
+    document.querySelectorAll("[data-slot]").forEach(b => b.setAttribute("aria-pressed", isSlot(b.dataset.slot.split(" "))));
+    const own = picked.size > 0 && !shared.some(x => isSlot(x.map(g => g.id)));      // any other mix of games is a custom pick
     $("#custom").setAttribute("aria-pressed", own); $("#custom small").textContent = own ? `${picked.size} ${picked.size === 1 ? "game" : "games"}` : "";
     $(".gchips .all small").textContent = picked.size ? `${picked.size} of ${gs.length} picked` : `${gs.length} listed`;
     $("#bd").innerHTML = board(lg, cat, picked, true);
@@ -794,7 +795,7 @@ app.addEventListener("click", e => {
   if ("day" in d) { pick[location.hash.slice(1).split("-")[0] in CATS || LG().includes(location.hash.slice(1)) ? location.hash.slice(1).split("-")[0] : defaultLeague()] = d.day; rerender(); }
   else if ("cbb" in d) { cbbf = d.cbb; rerender(); }
   else if ("game" in d) { if (!d.game) picked.clear(); else if (!picked.delete(d.game)) picked.add(d.game); redraw(); }
-  else if ("slot" in d) { const ids = d.slot.split(" "), on = ids.every(i => picked.has(i)); ids.forEach(i => on ? picked.delete(i) : picked.add(i)); redraw(); }
+  else if ("slot" in d) { const on = b.getAttribute("aria-pressed") === "true"; picked.clear(); if (!on) d.slot.split(" ").forEach(i => picked.add(i)); redraw(); }
   else if ("dv" in d) {
     const k = d.dv, nbaStats = !!$('[data-dv="raw"]');
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
