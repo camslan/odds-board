@@ -89,3 +89,9 @@ filtering by favorite, underdog or total.
 - Numbers are kept in `cache/nfl_implied.json` and stop changing at kickoff.
 - The page calls Sleeper's public read-only API from the visitor's browser and scores with the league's own settings. The build uses Sleeper's player list only to match ids.
 - Checked against 2,620 player games from week 6 of 2025 through week 16 of 2026 (a random sample of older games, every game in recent weeks), using prices from up to an hour or so before kickoff. Half-PPR points averaged 9.00 implied and 8.80 actual, with an average miss of 4.58 points against 4.89 for the player's season average. In close start/sit calls the higher implied total was right 61% of the time against 55%. Tight ends showed no real gain.
+
+## Weather
+
+- NFL games at stadiums without a fixed roof get an hourly forecast from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use, credit required), refreshed about every 45 minutes. The game page shows the hour before kickoff through three hours after.
+- Impact labels are this site's own cutoffs, counted from kickoff on. Major: wind 20+ mph, gusts 35+, a 60%+ chance with at least .15 inches of rain (or .05 with snow), or 10 degrees or colder. Some: wind 15+, gusts 25+, a 40%+ chance with at least .02 inches, 20 degrees or colder, or 90 or hotter. Stadiums with a retractable or covering roof are not rated.
+- Wind is along the field within 22.5 degrees of its long side, a crosswind within 22.5 degrees of straight across, and quartering in between. Field bearings come from [ThompsonJamesBliss/WeatherData](https://github.com/ThompsonJamesBliss/WeatherData). Buffalo's new stadium is not in it, so its wind has no field direction.

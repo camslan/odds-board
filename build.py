@@ -112,6 +112,7 @@ def parse_event(lg, e):
              neutral=bool(c.get("neutralSite")), venue=(c.get("venue") or {}).get("fullName", ""),
              city=", ".join(x for x in [(c.get("venue") or {}).get("address", {}).get(k) for k in ("city", "state")] if x),
              note=next((n.get("headline", "") for n in c.get("notes") or []), ""))
+    if lg == "nfl": g["_v"] = [str((c.get("venue") or {}).get("id") or ""), (c.get("venue") or {}).get("indoor"), e.get("weather") or {}]
     if lg == "nfl": g["wk"] = f"{(e.get('season') or {}).get('type', 2)}-{(e.get('week') or {}).get('number', 0)}"
     for x in c["competitors"]:
         t = x["team"]
@@ -149,6 +150,49 @@ def load_schedule():
                 if isinstance(x, str) and x[:10] > str(days[-1]) and x[:10] < nxt.get(lg, "9999"): nxt[lg] = x[:10]
     log("schedule:", {lg: sum(g["lg"] == lg for g in games.values()) for lg in LEAGUES})
     return sorted(games.values(), key=lambda g: g["utc"]), nxt, [str(d) for d in days]
+
+
+# ---------------------------------------------------------------- weather
+# ESPN venue id -> latitude, longitude, roof, compass bearing of the field's long side (None if unknown).
+# Bearings: github.com/ThompsonJamesBliss/WeatherData. Buffalo's stadium is newer than that list.
+VENUE = {"3970": (33.528, -112.263, "retract", 330), "5348": (33.7556, -84.4, "retract", 70.9), "3814": (39.2781, -76.6228, "", 289.5), "11938": (42.7738, -78.787, "", None),
+         "3628": (35.2258, -80.8528, "", 322.4), "3933": (41.8623, -87.6167, "", 353.9), "3874": (39.095, -84.516, "", 320.6), "3679": (41.5061, -81.6994, "", 56.1),
+         "3687": (32.7478, -97.0928, "retract", 68), "3937": (39.7439, -105.02, "", 0), "3727": (42.34, -83.0456, "dome", None), "3798": (44.5014, -88.0622, "", 0),
+         "3891": (29.6847, -95.4108, "retract", 358.2), "3812": (39.7601, -86.1628, "retract", 26.6), "3712": (30.3239, -81.6375, "", 16.7), "3622": (39.0489, -94.4839, "", 316.3),
+         "7065": (33.9535, -118.3392, "cover", 338.2), "6501": (36.0908, -115.1837, "dome", None), "3948": (25.9581, -80.2389, "", 302.1), "5239": (44.9739, -93.2581, "dome", None),
+         "3738": (42.091, -71.264, "", 343), "3493": (29.9508, -90.0811, "dome", None), "3839": (40.8135, -74.0744, "", 345.5), "3806": (39.9008, -75.1675, "", 351),
+         "3752": (40.4467, -80.0158, "", 333.9), "3673": (47.5952, -122.3316, "", 0), "4738": (37.403, -121.97, "", 330), "3886": (27.9758, -82.5033, "", 0),
+         "3810": (36.1664, -86.7714, "", 334.6), "3719": (38.9078, -76.8644, "", 295), "5534": (51.6044, -.0664, "", 0), "2455": (51.5558, -.2797, "", 90)}
+WX = "temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,snowfall,weather_code"
+
+def forecasts():
+    """Hourly forecast for every stadium without a fixed roof, in one request. venue id -> {hour: [values in WX order]}"""
+    ids = [k for k, v in VENUE.items() if v[2] != "dome"]
+    d = get_json(f"https://api.open-meteo.com/v1/forecast?latitude={','.join(str(VENUE[i][0]) for i in ids)}&longitude={','.join(str(VENUE[i][1]) for i in ids)}&hourly={WX}"
+                 "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timeformat=unixtime&timezone=GMT&past_days=1&forecast_days=10")
+    return dict(at=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), v={i: dict(zip(map(str, x["hourly"]["time"]), zip(*(x["hourly"][k] for k in WX.split(","))))) for i, x in zip(ids, d)})
+
+
+def attach_weather(games):
+    fc = None
+    for g in games:
+        if "_v" not in g: continue
+        vid, indoor, espn = g.pop("_v"); V = VENUE.get(vid); roof = V[2] if V else "dome" if indoor else ""
+        w = dict(roof=roof)
+        if roof != "dome":
+            if espn.get("temperature") is not None: w["e"] = [espn["temperature"], espn.get("displayValue") or ""]
+            if V:
+                w["az"] = V[3]
+                if fc is None:
+                    try: fc = cached("weather", .7, forecasts)
+                    except Exception as e: fc = {}; log(f"! weather: {e!r}")
+                H = fc.get("v", {}).get(vid) or {}; k = int(dt.datetime.fromisoformat(g["utc"].replace("Z", "+00:00")).timestamp()) // 3600 * 3600; rows = []
+                for t in range(k - 3600, k + 3 * 3600 + 1, 3600):
+                    a, b = H.get(str(t)), H.get(str(t + 3600))      # rain, snow and their chance are reported for the hour that just ended
+                    if a and b and None not in a[:5] and b[5] is not None: rows.append([t, round(a[0]), round(a[1]), round(a[2]), round(a[3]), round(a[4]), round(b[5]), round(b[6] or 0, 2), round(b[7] or 0, 1), b[8]])
+                if len(rows) == 5 and not g["tbd"]: w["h"], w["at"] = rows, fc["at"]
+        g["wx"] = w
+    log("weather:", sum("h" in g.get("wx", {}) for g in games), "game forecasts")
 
 
 # ---------------------------------------------------------------- Kalshi
@@ -866,7 +910,7 @@ def build(odds_only=False, auto=False):
         f_nbas = ex.submit(cached, "nba_dvp", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
-        games, nxt, days = load_schedule()
+        games, nxt, days = load_schedule(); attach_weather(games)
         mk = {}
         active = {g["lg"] for g in games}
         for lg, L in LEAGUES.items():

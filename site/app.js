@@ -162,6 +162,49 @@ const count = (lg, d) => D.games.filter(g => g.lg === lg && g.day === d).length;
 const defaultLeague = () => LG().find(l => count(l, today())) || LG().map(l => [l, D.games.find(g => g.lg === l && g.day > today())?.day || "9"]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)[0][0];
 let pick = {}, cbbf = "";
 function odd(main, sub, fav, inj) { return `<div class="odd${fav ? " fav" : ""}${inj ? inj.d > 0 ? " iup" : " idn" : ""}"${inj ? ` title="${esc(inj.t)}"` : ""}>${main}${inj ? `<span class="vh">. ${esc(inj.t)}</span>` : ""}${sub ? `<small${fav ? ' style="color:inherit"' : ""}>${sub}</small>` : ""}</div>`; }
+/* ------------------------------------------------ weather
+   wx.h holds five hours, from the hour before kickoff: [time, temp, feels like, wind, wind from, gust, chance, inches, inches of snow, sky code] */
+const WXI = { sun: '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', moon: '<path d="M19 14.5A8 8 0 1 1 9.5 5a6.5 6.5 0 0 0 9.5 9.5z"/>', cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5a4.3 4.3 0 0 0 1 8.5z"/>', rain: '<path d="M7 14h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 5.5a4.3 4.3 0 0 0 1 8.5zM8 17l-1 4M13 17l-1 4M18 17l-1 4"/>', snow: '<path d="M7 14h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 5.5a4.3 4.3 0 0 0 1 8.5zM8 18v.1M12 20v.1M16 18v.1"/>', wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/>', dome: '<path d="M3 18a9 9 0 0 1 18 0zM3 18v2h18v-2M12 9v9M7.5 11v7M16.5 11v7"/>' };
+const wicon = k => `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${WXI[k]}</svg>`;
+const COMP = d => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
+const wsnow = h => h[8] > 0 || [71, 73, 75, 77, 85, 86].includes(h[9]);
+function wsum(w) {
+  const k = w.h[1], play = w.h.slice(1), peak = Math.max(...play.map(h => h[6])), wet = play.reduce((a, h) => a + h[7], 0), wind = Math.max(...play.map(h => h[3])), gust = Math.max(...play.map(h => h[5])), snow = play.some(h => wsnow(h) && h[6] >= 30), cold = Math.min(...play.map(h => h[1])), hot = Math.max(...play.map(h => h[1])), P = snow ? "Snow" : "Rain", night = new Date(k[0] * 1e3).getUTCHours() < 11 || new Date(k[0] * 1e3).getUTCHours() >= 23;
+  const c = [[wind >= 20 || gust >= 35, 2, `Wind ${wind} mph, Gusts ${gust}`], [peak >= 60 && (wet >= .15 || snow && wet >= .05), 2, `${P} ${peak}% Peak`], [cold <= 10, 2, `${cold}° Low`],
+    [wind >= 15 || gust >= 25, 1, `Wind ${wind} mph, Gusts ${gust}`], [peak >= 40 && wet >= .02, 1, `${P} ${peak}% Peak`], [cold <= 20, 1, `${cold}° Low`], [hot >= 90, 1, `${hot}° High`]].find(x => x[0]) || [1, 0, "No Weather Concerns"];
+  const code = k[9], ic = snow ? "snow" : k[6] >= 40 || code >= 51 && k[6] >= 25 ? "rain" : k[3] >= 15 ? "wind" : code <= 1 ? night ? "moon" : "sun" : "cloud";
+  return { k, peak, P, lvl: c[1], why: c[2], ic };
+}
+const wclosed = { retract: 1, cover: 1 };
+function wcard(g) {          // one short line for the schedule card
+  const w = g.wx; if (!w || g.state === "post") return "";
+  if (w.roof === "dome") return `<span class="wx">${wicon("dome")}Dome</span>`;
+  if (w.h) { const s = wsum(w), roof = w.roof === "retract" ? "Roof may close" : w.roof === "cover" ? "Covered" : ""; return `<span class="wx${s.lvl && !roof ? " w" + s.lvl : ""}">${wicon(s.ic)}${s.k[1]}°${roof ? `, ${roof}` : `, Wind ${s.k[3]}, ${s.P} ${s.k[6]}%`}</span>`; }
+  return w.e ? `<span class="wx">${w.e[0]}° ${esc(w.e[1])}</span>` : "";
+}
+function wpanel(g) {         // the full forecast on the game page
+  const w = g.wx; if (!w || g.state === "post") return "";
+  const box = x => `<section class="sect"><h2>Weather</h2>${x}</section>`;
+  if (w.roof === "dome") return box(`<p class="empty" style="padding:0">${wicon("dome")} This game is indoors, so weather is not a factor.</p>`);
+  if (!w.h) return w.e ? box(`<p class="empty" style="padding:0">${w.e[0]}° ${esc(w.e[1])} at kickoff. An hourly forecast is not available for this game yet.</p>`) : "";
+  const s = wsum(w), [, tmp, feel, wd, dir, gu, ch] = s.k, a0 = w.az == null ? null : Math.abs(dir - w.az) % 180, off = a0 == null ? null : Math.min(a0, 180 - a0);
+  const rel = wd < 5 ? "Light Wind" : off == null ? "" : off <= 22.5 ? "Along the Field" : off >= 67.5 ? "Crosswind" : "Quartering", tip = { "Along the Field": "The wind blows from one end zone toward the other.", Crosswind: "The wind blows from sideline to sideline.", Quartering: "The wind blows diagonally across the field.", "Light Wind": "Under 5 mph." }[rel];
+  const T = w.h.map(h => h[1]), lo = Math.min(...T), span = Math.max(8, Math.max(...T) - lo), y = t => 34 + (lo + span - t) / span * 50, top = Math.max(20, ...w.h.map(h => h[3])), X = i => 10 + 20 * i;
+  const arrow = d => `<svg class="wa" viewBox="0 0 24 24" style="transform:rotate(${(d + 180) % 360}deg)" aria-hidden="true"><path d="M12 2l7 9h-4.5v11h-5V11H5z"/></svg>`, cell = (i, x, t) => `<div class="${i === 1 ? "kk" : ""}" title="${esc(t)}">${x}</div>`;
+  const hr = (h, i) => i === 1 ? clock(g) : new Date(h[0] * 1e3).toLocaleTimeString("en-US", { hour: "numeric" });
+  const inch = x => x > 0 ? x.toFixed(2).replace(/^0/, "") + "″" : "", anysnow = w.h.some(h => wsnow(h) && h[6] >= 30), day = new Date(w.at);
+  return box(`<div class="wxp">
+  <div class="wtop">${w.az == null ? "" : `<svg class="wf" viewBox="-50 -50 100 100" role="img" aria-label="Wind from the ${COMP(dir)} on the field${rel ? ": " + rel.toLowerCase() : ""}"><g transform="rotate(${w.az})"><rect x="-19" y="-38" width="38" height="76" rx="2" class="f0"/><rect x="-19" y="-38" width="38" height="9" class="f1"/><rect x="-19" y="29" width="38" height="9" class="f1"/><path d="M-19-14h38M-19 0h38M-19 14h38" class="f2"/></g>${wd >= 1 ? `<g transform="rotate(${(dir + 180) % 360})"><path d="M0-36l13 17H5v52H-5v-52h-8z" class="f3"/></g>` : ""}</svg>`}
+    <dl><div><dt>Temp</dt><dd>${tmp}°</dd><small>Feels like ${feel}°</small></div><div><dt>Wind</dt><dd>${COMP(dir)} ${wd}</dd><small>Gusts ${gu} mph</small></div><div><dt>${s.P}</dt><dd>${ch}%</dd><small>${s.peak}% peak</small></div></dl>
+    ${wclosed[w.roof] ? `<div class="wb lr"><b>${w.roof === "retract" ? "Retractable Roof" : "Covered Stadium"}</b>${w.roof === "retract" ? "Outside forecast, applies if open" : "Open sides, so wind can get in"}</div>` : `<div class="wb l${s.lvl}"><b>${["Good Conditions", "Some Impact", "Major Impact"][s.lvl]}</b>${esc(s.why)}</div>`}</div>
+  <p class="wk">At kickoff${rel ? `: <b title="${esc(tip)}">${rel}</b>. ${esc(tip)}` : "."}</p>
+  <div class="wg"><div class="wl">Temp</div><div class="wr wt"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${T.map((t, i) => X(i) + "," + y(t)).join(" ")}"/></svg>${w.h.map((h, i) => cell(i, `<b style="top:calc(${y(h[1])}% - 34px)">${h[1]}°</b><i style="top:${y(h[1])}%"></i>`, `${hr(h, i)}: ${h[1]}°, feels like ${h[2]}°`)).join("")}</div>
+    <div class="wl">Wind<small>mph</small></div><div class="wr ww"><span class="w15" style="bottom:${15 / top * 54}px"><em>15</em></span>${w.h.map((h, i) => cell(i, `<b>${COMP(h[4])} ${h[3]}</b>${arrow(h[4])}<u><i style="height:${Math.max(2, h[3] / top * 54)}px"></i></u>`, `${hr(h, i)}: wind from ${COMP(h[4])} at ${h[3]} mph, gusts ${h[5]}`)).join("")}</div>
+    <div class="wl">${anysnow ? "Rain / Snow" : "Rain"}</div><div class="wr wp">${w.h.map((h, i) => cell(i, `<b>${h[6]}%</b><small>${(wsnow(h) && h[8] > 0 ? h[8].toFixed(1) + "″ snow" : inch(h[7])) || "&nbsp;"}</small><u><i style="height:${Math.max(1, h[6] * .54)}px"></i></u>`, `${hr(h, i)}: ${h[6]}% chance, ${h[7]} inches${h[8] ? `, ${h[8]} inches of snow` : ""}`)).join("")}</div>
+    <div class="wl"></div><div class="wr wh">${w.h.map((h, i) => cell(i, `<b>${["Pre", "Kick", "+1H", "+2H", "+3H"][i]}</b><small>${hr(h, i)}</small>`, "")).join("")}</div></div>
+  <p class="wn">Forecast from ${day.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Wind arrows point the way the wind is blowing.</p></div>`);
+}
+
 // Win price now against the price 15 minutes before today's first injury news on this game. Yesterday's news no longer counts, and a price that
 // recovers loses its color. One team at most is colored, since a rise for one is a fall for the other, and the move has to fit that team's own
 // news: down with someone out, up with someone cleared.
@@ -183,7 +226,7 @@ function gameCard(g) {
   const dk = g.dk && g.dk.spread != null ? `${esc(g.dk.book)}: ${g.dk.spread === 0 ? "PK" : esc((g.dk.spread < 0 ? g.home : g.away).ab) + " −" + Math.abs(g.dk.spread)}${g.dk.total ? `, total ${g.dk.total}` : ""}` : "";
   const np = P.filter(p => p.gid === g.id).length;
   return `<a class="game" href="#game-${g.id}"><div class="gt"><div class="h${inplay ? " live" : ""}">${g.state === "pre" ? `<b style="color:var(--ink)">${clock(g)}</b>${g.tv ? " · " + esc(g.tv) : ""}` : esc(g.status)}</div><div class="h">Win</div><div class="h">Spread</div><div class="h">Total</div>${row("away", 0)}${row("home", 1)}</div>
-  <div class="gf">${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${np ? `<span style="color:var(--ink);font-weight:600">${np} Player Props</span>` : ""}</div></a>`;
+  <div class="gf"><div>${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${wcard(g)}</div>${np ? `<b>${np} Player Props</b>` : ""}</div></a>`;
 }
 function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on === 1 ? ' aria-current="page"' : ""}>Player Props</a>${D[lg].dvp ? `<a href="#${lg}-defense"${on === 2 ? ' aria-current="page"' : ""}>Defense vs Position</a>` : ""}${lg === "nfl" && D.fan ? `<a href="#nfl-implied"${on === 3 ? ' aria-current="page"' : ""}>Implied Fantasy Points</a>` : ""}</div>` : ""; }
 function schedule(lg) {
@@ -380,6 +423,7 @@ function gamePage(id) {
   ${pr != null && g.state !== "post" ? `<div class="prob"><p><span>${Math.round(pr)}%</span><span>${100 - Math.round(pr)}%</span></p><div><i style="width:${pr}%;background:#${esc(g.away.color)}"></i><i style="width:${100 - pr}%;background:#${esc(g.home.color)}"></i></div><small>Kalshi chance to win, from ${Math.round(g.k.ml[0][4] + g.k.ml[1][4]).toLocaleString("en-US")} contracts traded</small></div>` : ""}</div></section>
   <div class="wrap">
   <section class="sect"><h2>Game Odds</h2>${g.k || dk ? `<div class="scroll"><table><thead><tr><th></th><th>Win, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Spread, Kalshi</th><th>${esc(dk?.book || "Book")}</th><th>Total, Kalshi</th><th>${esc(dk?.book || "Book")}</th></tr></thead><tbody>${trs}</tbody></table></div>` : `<p class="empty">No odds are posted for this game yet.</p>`}</section>
+  ${wpanel(g)}
   ${gameNews(g)}
   ${cats.length ? `<section class="sect"><h2>Player Props</h2><div class="board"><nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<button data-cat="${c}">${catName(c)}</button>`).join("")}</nav><div id="bd"></div></div></section>` : g.lg in CATS && g.state === "pre" ? `<section class="sect"><h2>Player Props</h2><p class="empty" style="padding:0">Kalshi has not listed player markets for this game yet. They usually appear closer to the start.</p></section>` : ""}
   ${sr || tr ? `<section class="sect"><h2>Every Spread and Total on Kalshi</h2><div class="mk">${spread.length ? `<div class="lad"><table><thead><tr><th>Spread</th><th>Buy</th><th>Last</th><th>Volume</th></tr></thead><tbody>${spread.map(r => `<tr class="${r === sr ? "on" : ""}"><td>${esc(g[r[0]].ab)} −${r[1]}</td><td>${money(r[4])}</td><td>${money(r[5])}</td><td>${r[6].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}${g.k.total ? `<div class="lad"><table><thead><tr><th>Total</th><th>Over</th><th>Under</th><th>Volume</th></tr></thead><tbody>${g.k.total.map(r => `<tr class="${r === tr ? "on" : ""}"><td>${r[0]}</td><td>${money(r[3])}</td><td>${money(noAsk(r.slice(1)))}</td><td>${r[5].toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>` : ""}</div></section>` : ""}</div>`;

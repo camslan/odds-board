@@ -166,3 +166,22 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 @media(max-width:560px){.zr{grid-template-columns:36px 42px minmax(0,1fr) auto;column-gap:9px}.slot{font-size:12px}.zs{grid-column:2/-1;column-gap:11px}.zr .pic{--s:42px!important}}
 .zf input{background:var(--b1);border:1px solid #3d3d3d;border-radius:8px;padding:0 12px;font-size:16px;width:100%}
 @media(max-width:700px){.sub{overflow-x:auto;scrollbar-width:none;max-width:100%}.sub a{flex:none;white-space:nowrap}}
+
+/* schedule card footer: the props count sits centered under Win, Spread and Total */
+.gf{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(58px,72px));gap:6px;align-items:start}.gf>div{display:flex;flex-wrap:wrap;gap:2px 12px}.gf>b{grid-column:2/-1;text-align:center;color:var(--ink);font-weight:600}
+@media(max-width:560px){.gf{grid-template-columns:minmax(0,1fr) repeat(3,56px);gap:4px}}
+.wi{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:4px}.wx{white-space:nowrap}.wx.w1,.wx.w2{font-weight:650;color:light-dark(#8a4b00,#ffb35c)}.wx.w2{color:var(--red)}
+/* weather on the game page */
+.wxp{--t:light-dark(#b5451b,#e8794f);--w:light-dark(#2a6fc4,#5b9be8);--p:light-dark(#1b7f55,#35a877);max-width:760px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:18px}
+.wtop{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center}.wf{width:84px;height:84px}.f0{fill:#3f8f4a}.f1{fill:#2a6533}.f2{stroke:#fff;stroke-opacity:.75;stroke-width:1.5}.f3{fill:#17407f;stroke:#fff;stroke-width:3;stroke-linejoin:round;paint-order:stroke}
+.wtop dl{margin:0;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px}.wtop dt{font-size:14px;color:var(--mute)}.wtop dd{margin:0;font-size:32px;font-weight:750;line-height:1.1;white-space:nowrap}.wtop small{font-size:13px;color:var(--mute);white-space:nowrap}
+.wb{border-radius:9px;padding:9px 14px;text-align:center;font-size:13px;background:light-dark(#dff1e6,#173524);color:light-dark(#0c5a33,#8fe0b0);max-width:180px}.wb b{display:block;font-size:16px}.wb.l1{background:light-dark(#fdeccd,#3f2c0d);color:light-dark(#7a4300,#ffc77a)}.wb.l2{background:#c62f2a;color:#fff}
+.wk{margin-top:12px;font-size:15px;color:var(--mute)}.wk b{color:var(--ink)}
+.wg{display:grid;grid-template-columns:58px minmax(0,1fr);margin-top:16px}.wl{font-size:14px;font-weight:650;color:var(--mute);align-self:center;line-height:1.2}.wl small{display:block;font-weight:400;font-size:13px}.wr{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);text-align:center}.wr>div{position:relative;padding:12px 0 0}.wr .kk{background:var(--soft)}
+.wr b{font-size:18px;font-weight:700;display:block;line-height:1.2;white-space:nowrap}.wr small{font-size:13px;color:var(--mute);display:block}
+.wt>div{height:122px}.wt svg{position:absolute;inset:0;width:100%;height:100%;z-index:1}.wt polyline{fill:none;stroke:var(--t);stroke-width:2;vector-effect:non-scaling-stroke}.wt b{position:absolute;left:0;right:0;font-size:22px}.wt i{position:absolute;left:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--t);box-shadow:0 0 0 2px var(--card);z-index:2}
+.wa{width:20px;height:20px;fill:var(--w);margin:4px 0}.wr u{display:flex;align-items:end;justify-content:center;height:54px;margin-top:4px;text-decoration:none;border-bottom:1px solid var(--line)}.wr u i{width:24px;border-radius:4px 4px 0 0;background:var(--w)}.wp u i{background:var(--p)}
+.w15{position:absolute;left:0;right:0;border-top:1px dashed var(--mute);opacity:.65;z-index:1}.w15 em{position:absolute;right:0;top:-17px;font-style:normal;font-size:12px}.wh>div{padding:9px 0}.wh b{font-size:16px}
+.wn{margin-top:12px;font-size:13px;color:var(--mute)}.wn a{text-decoration:underline}
+@media(max-width:620px){.wxp{padding:14px 12px}.wtop{grid-template-columns:auto minmax(0,1fr);gap:12px}.wf{width:62px;height:62px}.wtop dl{gap:8px}.wtop dd{font-size:23px}.wtop small{font-size:12px}.wb{grid-column:1/-1;max-width:none}.wg{grid-template-columns:44px minmax(0,1fr)}.wr b{font-size:15px}.wt b{font-size:19px}.wl{font-size:13px}.wr small{font-size:12px}}
+.wb.lr{background:var(--soft);color:var(--ink)}
