@@ -696,7 +696,7 @@ def impact(ev, props, games, now, nxt):
     out = dict(frm=iso(t0), to=iso(t1), moves=sorted(moves, key=lambda m: -abs(m["d"])))
     if ml:
         b, a = (at(C.get(ml[0], []), t) for t in (t0, t1))
-        if b is not None and a is not None: out["win"] = [round(b), round(a)]
+        if b is not None and a is not None: out["win"] = [round(b), round(a)]; out["w0"] = round(b, 1)
     b, a = (implied([(r[0] + .5, v) for r in tot if (v := at(C.get(r[1], []), t)) is not None]) for t in (t0, t1))
     if b and a: out["tot"] = [b, a]
     return out

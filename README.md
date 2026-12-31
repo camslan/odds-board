@@ -78,7 +78,7 @@ filtering by favorite, underdog or total.
 
 - **News** comes from ESPN's injury report (with its timestamps), headlines and transactions. An injury is news when a regular's status changes between refreshes. The state is kept in `cache/news.json`; with no state, "out" counts only for someone who played in the team's last game. A changed team on the roster counts as a trade.
 - **Line moves** compare Kalshi's own price history 15 minutes before the news with 45 minutes after (or until now, tip-off, or the same team's next news). A teammate's prop is listed only if it moved at least 4 cents and at least twice its drift in the hour before. Quotes wider than 12 cents are ignored. NBA props must also shift the implied line by at least 1.5, or 0.7 for rebounds, assists and threes.
-- On the schedule, one team per game can have its win price colored: the team with the latest injury news that moved the price 2 cents or more. Red means it fell after someone was ruled out, green that it rose after someone was cleared.
+- On the schedule, one team per game can have its win price colored. The current price is compared with the price 15 minutes before that game's first injury news of the day (Eastern time). Red means it is down 2 cents or more and the team has someone ruled out today, green that it is up and someone was cleared. It clears if the price recovers, and at the end of the day.
 - The **implied line** is where the ladder of Kalshi prices crosses 50 cents.
 - Attribution is by timing. Players ruled out within an hour of each other are one item, so their effects are not separated.
 

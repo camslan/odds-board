@@ -162,13 +162,18 @@ const count = (lg, d) => D.games.filter(g => g.lg === lg && g.day === d).length;
 const defaultLeague = () => LG().find(l => count(l, today())) || LG().map(l => [l, D.games.find(g => g.lg === l && g.day > today())?.day || "9"]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)[0][0];
 let pick = {}, cbbf = "";
 function odd(main, sub, fav, inj) { return `<div class="odd${fav ? " fav" : ""}${inj ? inj.d > 0 ? " iup" : " idn" : ""}"${inj ? ` title="${esc(inj.t)}"` : ""}>${main}${inj ? `<span class="vh">. ${esc(inj.t)}</span>` : ""}${sub ? `<small${fav ? ' style="color:inherit"' : ""}>${sub}</small>` : ""}</div>`; }
-// The latest injury news that moved the win price by 2 cents or more decides which one team is colored. A rise for one team is a fall for the
-// other, so coloring both would contradict itself. The move also has to fit the news: down when someone is out, up when someone is cleared.
+// Win price now against the price 15 minutes before today's first injury news on this game. Yesterday's news no longer counts, and a price that
+// recovers loses its color. One team at most is colored, since a rise for one is a fall for the other, and the move has to fit that team's own
+// news: down with someone out, up with someone cleared.
+const etDay = z => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(z));
 function injMove(g, ab) {
-  if (g.state !== "pre") return null;
-  const n = news(g.lg).filter(n => n.gid === g.id && n.imp?.win).map(n => ({ n, d: n.imp.win[1] - n.imp.win[0] })).filter(x => x.n.kind === "back" ? x.d >= 2 : x.d <= -2)
-    .sort((a, b) => new Date(b.n.t1 || b.n.t) - new Date(a.n.t1 || a.n.t))[0];
-  return n?.n.team === ab ? { d: n.d, t: `${n.d > 0 ? "Up" : "Down"} ${Math.abs(n.d)}¢ after ${whyOf(g.lg, n.n)}` } : null;
+  if (g.state !== "pre" || !g.k?.ml) return null;
+  const T = today(), xs = news(g.lg).filter(n => n.gid === g.id && n.imp?.win && etDay(n.t1 || n.t) === T).sort((a, b) => new Date(a.imp.frm) - new Date(b.imp.frm)), f = xs[0]; if (!f) return null;
+  const now = mid(g.k.ml[f.team === g.away.ab ? 0 : 1]); if (now == null) return null;
+  const d = now - (f.imp.w0 ?? f.imp.win[0]), move = n => n.team === f.team ? d : -d;
+  const fits = xs.filter(n => n.kind === "back" ? move(n) >= 2 : move(n) <= -2), last = fits.at(-1); if (last?.team !== ab) return null;
+  const c = Math.round(Math.abs(d));
+  return { d: move(last), t: `${move(last) > 0 ? "Up" : "Down"} ${c}¢ today since ${fits.filter(n => n.team === ab).map(n => whyOf(g.lg, n)).join("; ")}` };
 }
 function gameCard(g) {
   const l = lines(g), fav = l.mid && l.mid[0] !== l.mid[1] ? (l.mid[0] > l.mid[1] ? 0 : 1) : -1, inplay = g.state === "in", done = g.state === "post";
