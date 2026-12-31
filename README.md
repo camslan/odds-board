@@ -102,6 +102,11 @@ filtering by favorite, underdog or total.
 
 - "Today", the day a game is listed under and the clock times all follow the visitor's device. A game with no set time stays on its Eastern date. ESPN score lookups and injury return dates still use the Eastern date (`g.et`).
 
+## Breaking News panel
+
+- Moves to the next page every 10 seconds (`NEWS_SECONDS` in `site/app.js`) and starts over from the newest item when fresh news arrives.
+  It waits while the mouse or keyboard is on it, when paused or opened up, and for visitors whose device asks for less motion.
+
 ## Weather
 
 - NFL and college football games at stadiums without a fixed roof get an hourly forecast from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use, credit required), refreshed about every 45 minutes. The game page shows the hour before kickoff through three hours after.

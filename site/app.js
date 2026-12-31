@@ -254,7 +254,7 @@ function schedule(lg) {
   }
   rail = newsRail(lg) + rail;
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Schedule</h1>${sub(lg)}</div>${strip}${note}${rail ? `<div class="cols"><div>${body}</div><div class="rail">${rail}</div></div>` : body}</div>`;
-  scrollTo0(".days", "[aria-pressed=true]");
+  scrollTo0(".days", "[aria-pressed=true]"); newsShow();
 }
 const scrollTo0 = (box, sel) => { const b = $(box), s = b?.querySelector(sel); if (s) b.scrollLeft = s.offsetLeft - b.offsetLeft - 40; };
 
@@ -280,8 +280,31 @@ function newsItem(lg, n, full) {
 }
 function newsRail(lg) {
   const xs = news(lg); if (!xs.length) return "";
-  return `<aside class="board news" id="news"><h2>Breaking News</h2>${xs.map(n => newsItem(lg, n)).join("")}${xs.length > 3 ? `<button class="tog" id="newsmore" aria-expanded="false">Show More News</button>` : ""}</aside>`;
+  const top = xs[0].t + titleOf(lg, xs[0]); if (N.lg !== lg) N = { lg, at: 0, open: false, off: N.off, top }; else if (N.top !== top) { N.top = top; N.at = 0; }      // fresh news goes back to the front
+  return `<aside class="board news${N.open ? " open" : ""}" id="news"><div class="nt"><h2>Breaking News</h2><div class="nc"><button data-news="prev" aria-label="Earlier page of news">‹</button><span id="npos"></span><button data-news="next" aria-label="Next page of news">›</button><button data-news="pause"></button></div></div><div id="nlist">${xs.map(n => newsItem(lg, n)).join("")}</div>${xs.length > 2 ? `<button class="tog" id="newsmore" aria-expanded="${N.open}">${N.open ? "Show Less" : "Show More News"}</button>` : ""}</aside>`;
 }
+/* The panel shows a few items at a time and moves on by itself. It waits while the mouse or keyboard is on it, while the tab is hidden, when
+   paused or opened up, and for visitors whose device asks for less motion. Its height is that of the tallest page, so nothing below it jumps. */
+const NEWS_SECONDS = 10, still = matchMedia("(prefers-reduced-motion: reduce)"), narrow = matchMedia("(max-width: 1020px)");
+let N = { lg: "", at: 0, open: false, off: store.get("newsoff", false), top: "" }, nwait = 0;
+function newsShow(move) {
+  const box = $("#nlist"); if (!box) return;
+  const a = [...box.children]; a.forEach(x => { x.hidden = false; x.classList.remove("in"); }); box.style.minHeight = "";
+  const h = a.map(x => x.getBoundingClientRect().height), room = Math.max(narrow.matches ? 230 : 340, ...h), page = []; let used = room + 1, p = -1;      // fill each page in order until the next item does not fit
+  h.forEach((v, i) => { if (used + v > room) { p++; used = 0; } used += v; page[i] = p; });
+  const pages = p + 1, one = N.open || pages < 2;
+  if (move) { N.at += move; nwait = 0; } N.at = (N.at % pages + pages) % pages;
+  if (!one) { box.style.minHeight = 1 + Math.max(...Array.from({ length: pages }, (_, k) => h.reduce((t, v, i) => t + (page[i] === k ? v : 0), 0))) + "px"; a.forEach((x, i) => { x.hidden = page[i] !== N.at; if (move && !x.hidden) x.classList.add("in"); }); }
+  const off = N.off || still.matches && !N.go;
+  $(".nc").hidden = one; $("#npos").textContent = `${N.at + 1} of ${pages}`;
+  const b = $('[data-news="pause"]'); b.textContent = off ? "▶" : "❚❚"; b.setAttribute("aria-label", off ? "Play: move through the news automatically" : "Pause the news");
+}
+function newsTick() {
+  const n = $("#news"); if (!n || document.hidden || N.open || N.off || still.matches && !N.go || n.matches(":focus-within") && n.querySelector(":focus-visible") || matchMedia("(hover:hover)").matches && n.matches(":hover")) return;
+  if (++nwait >= NEWS_SECONDS && !$(".nc").hidden) newsShow(1);
+}
+for (const m of [still, narrow]) m.addEventListener("change", () => newsShow());
+addEventListener("resize", () => newsShow()); document.fonts?.ready.then(() => newsShow()); setInterval(newsTick, 1e3);
 function gameNews(g) {
   const xs = news(g.lg).filter(n => n.gid === g.id || !n.gid && n.kind !== "news" && n.p.some(p => [g.away.ab, g.home.ab].includes(D[g.lg].players[p]?.t)));
   return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. A prop is only listed if ${g.lg === "nba" ? "its implied line shifted by at least 1.5 (0.7 for rebounds, assists and threes) and " : ""}its price moved at least 4¢, at least twice as much as in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
@@ -409,17 +432,34 @@ function propsPage(lg, cat) {
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Player Props</h1>${sub(lg, 1)}</div><div class="board">
   <nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<a href="#${lg}-props-${c}"${c === cat ? ' aria-current="page"' : ""}>${catName(c)}</a>`).join("")}</nav>
   <div class="gchips scroll" role="group" aria-label="Choose one or more games"><button class="all" data-game="">All Games<small></small></button>${gs.map(g => `<button data-game="${g.id}">${logo(lg, g.away, 20)}<span>${esc(g.away.ab)}</span><time>${when(g).replace(" ", "<br>")}</time>${logo(lg, g.home, 20)}<span>${esc(g.home.ab)}</span></button>`).join("")}</div>
-  ${shared.length ? `<div class="slots scroll" role="group" aria-label="Choose games by start time"><span>Start Time</span>${shared.map(x => `<button data-slot="${x.map(g => g.id).join(" ")}">${when(x[0])}<small>${x.length} games</small></button>`).join("")}</div>` : ""}
+  <div class="slots scroll" role="group" aria-label="Choose games by start time"><span>Start Time</span>${shared.map(x => `<button data-slot="${x.map(g => g.id).join(" ")}">${when(x[0])}<small>${x.length} games</small></button>`).join("")}<button id="custom" aria-haspopup="dialog">Custom<small></small></button></div>
   <div id="bd"></div></div></div>`;
   redraw = () => {
     document.querySelectorAll("[data-game]").forEach(b => b.setAttribute("aria-pressed", b.dataset.game ? picked.has(b.dataset.game) : !picked.size));
     document.querySelectorAll("[data-slot]").forEach(b => b.setAttribute("aria-pressed", b.dataset.slot.split(" ").every(i => picked.has(i))));
+    const inSlot = new Set(shared.filter(x => x.every(g => picked.has(g.id))).flat().map(g => g.id)), own = [...picked].some(i => !inSlot.has(i));      // picks that no start time button accounts for
+    $("#custom").setAttribute("aria-pressed", own); $("#custom small").textContent = own ? `${picked.size} ${picked.size === 1 ? "game" : "games"}` : "";
     $(".gchips .all small").textContent = picked.size ? `${picked.size} of ${gs.length} picked` : `${gs.length} listed`;
     $("#bd").innerHTML = board(lg, cat, picked, true);
   };
   redraw();
 }
 let redraw = () => {};
+/* the Custom window: every listed game under its start time, tick any mix. It sits outside the page so a refresh does not close it. */
+const pop = document.createElement("dialog"); pop.id = "pop"; pop.className = "board"; pop.setAttribute("aria-labelledby", "poph"); document.body.append(pop);
+function pickGames() {
+  const lg = location.hash.slice(1).split("-")[0], gs = [...new Set(P.filter(p => p.lg === lg).map(p => p.gid))].map(i => G[i]).filter(Boolean).sort((a, b) => a.utc < b.utc ? -1 : 1), by = {};
+  for (const g of gs) (by[`${g.day === today() ? "Today" : dayName(g.day, { weekday: "long" })}, ${clock(g)}`] ??= []).push(g);
+  pop.innerHTML = `<div class="ph"><h2 id="poph">Choose Games</h2><button data-pop="done" aria-label="Close">×</button></div><div class="pb">${Object.entries(by).map(([t, x]) => `<fieldset><legend class="vh">${t}</legend><label class="pt"><input type="checkbox" data-all><b>${t}</b><small>${x.length} ${x.length === 1 ? "game" : "games"}</small></label>${x.map(g => `<label><input type="checkbox" value="${g.id}">${logo(lg, g.away, 24)}<span>${esc(g.away.name)}</span><i>at</i>${logo(lg, g.home, 24)}<span>${esc(g.home.name)}</span></label>`).join("")}</fieldset>`).join("")}</div><div class="pf"><button class="tog" data-pop="clear">Clear</button><button class="go" data-pop="done"></button></div>`;
+  popSync(); pop.showModal();
+}
+function popSync() {
+  for (const f of pop.querySelectorAll("fieldset")) { const c = [...f.querySelectorAll("[value]")], all = f.querySelector("[data-all]"); c.forEach(x => x.checked = picked.has(x.value)); const n = c.filter(x => x.checked).length; all.checked = n === c.length; all.indeterminate = n > 0 && n < c.length; }
+  const n = picked.size; pop.querySelector(".go").textContent = n ? `Show ${n} ${n === 1 ? "Game" : "Games"}` : "Show All Games"; pop.querySelector('[data-pop="clear"]').disabled = !n;
+}
+pop.addEventListener("change", e => { const t = e.target, ids = "all" in t.dataset ? [...t.closest("fieldset").querySelectorAll("[value]")].map(x => x.value) : [t.value]; ids.forEach(i => t.checked ? picked.add(i) : picked.delete(i)); popSync(); redraw(); });
+pop.addEventListener("click", e => { const a = e.target.closest("[data-pop]")?.dataset.pop; if (a === "clear") { picked.clear(); popSync(); redraw(); } else if (a === "done" || e.target === pop) pop.close(); });
+pop.addEventListener("close", () => $("#custom")?.focus({ preventScroll: true })); addEventListener("hashchange", () => pop.open && pop.close());
 
 /* ------------------------------------------------ game page */
 let gcat = "";
@@ -746,7 +786,7 @@ function route() {
   if (last !== h && last !== null && !(h.startsWith("player-") && last.startsWith(h.split("-").slice(0, 3).join("-"))) && !(a[1] === "props" && last.includes("-props")) && !(a[1] === "defense" && last.includes("-defense"))) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
   last = h;
 }
-const rerender = () => { const y = scrollY; route(); scrollTo(0, y); };
+const rerender = () => { const y = scrollY, x = [...app.querySelectorAll(".scroll")].map(e => e.scrollLeft); route(); const now = app.querySelectorAll(".scroll"); if (now.length === x.length) now.forEach((e, i) => e.scrollLeft = x[i]); scrollTo(0, y); };
 const saveV = () => { store.set("dvp2", { adj: V.adj, w: V.w, sc: V.sc, att: V.att, beat: V.beat }); redraw(); };
 const saveB = () => { store.set("board", B); redraw(); };
 app.addEventListener("click", e => {
@@ -768,7 +808,9 @@ app.addEventListener("click", e => {
   else if ("k" in d) { K.k = +d.k; redraw(); }
   else if ("split" in d) { F = { ...F0(), w: "all", mates: F.mates, ...JSON.parse(d.split) }; syncF(); redraw(); $("#lines").scrollIntoView({ block: "start" }); }
   else if ("mm" in d) { F.mates = { ...F.mates, [d.mm]: F.mates[d.mm] === "with" ? "without" : "with" }; redraw(); }
-  else if (b.id === "newsmore") { const o = $("#news").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Show Less" : "Show More News"; }
+  else if (b.id === "custom") pickGames();
+  else if (b.id === "newsmore") { const o = N.open = $("#news").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Show Less" : "Show More News"; newsShow(); }
+  else if ("news" in d) { if (d.news === "pause") { const off = N.off || still.matches && !N.go; N.off = !off; N.go = off; nwait = 0; store.set("newsoff", N.off); newsShow(); } else newsShow(d.news === "next" ? 1 : -1); }
   else if (b.id === "outs") { const { use } = outFilter(gctx.pid, gctx.g), on = b.getAttribute("aria-pressed") === "true", m = { ...F.mates }; for (const i in use) if (on) delete m[i]; else m[i] = "without"; F.mates = m; redraw(); }
   else if ("x" in d) { if (/^m\d/.test(d.x)) { const m = { ...F.mates }; delete m[d.x.slice(1)]; F.mates = m; } else F[d.x] = ""; syncF(); redraw(); }
   else if (b.id === "fopen") { const o = $("#filt").classList.toggle("open"); b.setAttribute("aria-expanded", o); b.textContent = o ? "Hide Filters" : "Show Filters"; }
