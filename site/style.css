@@ -187,3 +187,5 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 .wb.lr{background:var(--soft);color:var(--ink)}
 .gf>div:only-child{grid-column:1/-1}
 @media(max-width:560px){#fmt{font-stretch:80%;padding-inline:8px 2px;width:88px}}
+.tts{display:none;margin-top:10px;font-size:15px;color:var(--mute)}.tts b{color:var(--ink)}
+@media(max-width:760px){.tts{display:block}}@media(min-width:761px){.mk.two{grid-template-columns:1fr 1fr}}

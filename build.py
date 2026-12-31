@@ -33,7 +33,7 @@ CDN = "https://a.espncdn.com"
 
 LEAGUES = {  # order here is the order the site falls through when picking today's default
     "nfl": dict(name="NFL", path="football/nfl", q="", game="KXNFLGAME", spread="KXNFLSPREAD", total="KXNFLTOTAL"),
-    "nba": dict(name="NBA", path="basketball/nba", q="", game="KXNBAGAME", spread="KXNBASPREAD", total="KXNBATOTAL"),
+    "nba": dict(name="NBA", path="basketball/nba", q="", game="KXNBAGAME", spread="KXNBASPREAD", total="KXNBATOTAL", team="KXNBATEAMTOTAL"),
     "mlb": dict(name="MLB", path="baseball/mlb", q="", game="KXMLBGAME", spread="KXMLBSPREAD", total="KXMLBTOTAL"),
     "cfb": dict(name="CFB", path="football/college-football", q="&groups=80", game="KXNCAAFGAME", spread="KXNCAAFSPREAD", total="KXNCAAFTOTAL"),
     "cbb": dict(name="CBB", path="basketball/mens-college-basketball", q="&groups=50", game="KXNCAAMBGAME", spread="KXNCAAMBSPREAD", total="KXNCAAMBTOTAL"),
@@ -271,9 +271,9 @@ def attach_game_odds(games, lg, mk):
         g, a, h = pick
         g["k"] = dict(ml=[price(a), price(h)], ev=ev); sfx[s] = g
         g["_code"] = {a["t"].rsplit("-", 1)[1]: "away", h["t"].rsplit("-", 1)[1]: "home"}
-    for kind in ("spread", "total"):
+    for kind in ("spread", "total", "team"):         # team = points scored by one team
         rows = {}
-        for m in mk[kind]:
+        for m in mk.get(kind) or []:
             g = sfx.get(m["ev"].split("-", 1)[1])
             if not g or m["k"] is None: continue
             if kind == "total": row = [m["k"], *price(m)]
@@ -282,7 +282,7 @@ def attach_game_odds(games, lg, mk):
                 if not side: continue
                 row = [side, m["k"], *price(m)]
             rows.setdefault(g["id"], (g, []))[1].append(row)
-        for g, r in rows.values(): g["k"][kind] = sorted(r, key=lambda x: x[:2] if kind == "spread" else x[0])
+        for g, r in rows.values(): g["k"][kind] = sorted(r, key=lambda x: x[0] if kind == "total" else x[:2])
     log(f"kalshi {lg}: matched {len(sfx)} of {len(evs)} game events")
     return sfx
 
@@ -923,6 +923,9 @@ def build(odds_only=False, auto=False):
         for lg, L in LEAGUES.items():
             if lg not in active: continue
             for kind in ("game", "spread", "total"): mk[lg, kind] = cached(L[kind], 0, partial(kalshi_series, L[kind]), auto)
+            if "team" in L:
+                try: mk[lg, "team"] = cached(L["team"], 0, partial(kalshi_series, L["team"]))
+                except Exception as e: mk[lg, "team"] = []; log(f"! {L['team']}: {e!r}")
             for s, tk in PROPS.get(lg, {}).items(): mk[lg, s] = cached(tk, 0, partial(kalshi_series, tk), auto)
         nfl, nba, nbas = f_nfl.result(), f_nba.result(), f_nbas.result()
         try: ids = f_ids.result()
@@ -932,7 +935,7 @@ def build(odds_only=False, auto=False):
     props = []
     for lg in LEAGUES:
         if lg not in active: continue
-        sfx = attach_game_odds(games, lg, {k: mk[lg, k] for k in ("game", "spread", "total")})
+        sfx = attach_game_odds(games, lg, {k: mk.get((lg, k)) for k in ("game", "spread", "total", "team")})
         if lg == "nfl": find = nfl_finder(nfl["players"]); nfl_sfx = sfx
         elif lg == "nba":
             by = {(pname(p["n"]), p["tid"]): p["id"] for p in nba}

@@ -48,6 +48,13 @@ filtering by favorite, underdog or total.
 - "Without" ignores seasons before that teammate first played for the team.
 - Props for players who are out themselves are hidden.
 
+## Role changes and team totals (NBA)
+
+- **Role Without** compares a player's averages in the games all of the teammates filtered out missed with his other games for
+  the same team. It uses this season once there are 5 such games, otherwise both seasons. Under 3 games on either side shows
+  no table. Color marks a change of 2+ minutes, 1.5+ shots, 1+ threes or free throws taken, or 10% in the stat.
+- **Team totals** are Kalshi's KXNBATEAMTOTAL markets: points scored by one team. The line shown is the one priced closest to 50%.
+
 ## Defense vs Position (NFL)
 
 - Regular season games of the current season, from nflverse box scores. Expected fantasy points and touchdowns come from
