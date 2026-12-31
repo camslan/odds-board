@@ -92,6 +92,7 @@ filtering by favorite, underdog or total.
 
 ## Weather
 
-- NFL games at stadiums without a fixed roof get an hourly forecast from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use, credit required), refreshed about every 45 minutes. The game page shows the hour before kickoff through three hours after.
+- NFL and college football games at stadiums without a fixed roof get an hourly forecast from [Open-Meteo](https://open-meteo.com/) (free for non-commercial use, credit required), refreshed about every 45 minutes. The game page shows the hour before kickoff through three hours after.
 - Impact labels are this site's own cutoffs, counted from kickoff on. Major: wind 20+ mph, gusts 35+, a 60%+ chance with at least .15 inches of rain (or .05 with snow), or 10 degrees or colder. Some: wind 15+, gusts 25+, a 40%+ chance with at least .02 inches, 20 degrees or colder, or 90 or hotter. Stadiums with a retractable or covering roof are not rated.
 - Wind is along the field within 22.5 degrees of its long side, a crosswind within 22.5 degrees of straight across, and quartering in between. Field bearings come from [ThompsonJamesBliss/WeatherData](https://github.com/ThompsonJamesBliss/WeatherData). Buffalo's new stadium is not in it, so its wind has no field direction.
+- College stadiums, bowl and neutral sites are in `seed/cfb_venues.json`: locations from [CollegeFootballData](https://collegefootballdata.com/), bearings measured from field outlines in [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL). It covers Division I home fields and sites used in 2025 and 2026. A stadium not in the list shows ESPN's one-line forecast.
