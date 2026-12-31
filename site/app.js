@@ -131,11 +131,12 @@ const rowHTML = x => { const { p, pl, rows, k } = x, h = hitsOf(rows, p.s, k);
 const inj = (pl, short) => { const i = pl.inj; if (!i) return ""; if (i[0] == null) return ` <small class="inj">${short ? (i[1] === "Day-To-Day" ? "DTD" : esc(i[1])) : esc(i[1] === "Day-To-Day" ? "Day to day" : i[1]) + (i[2] ? ", " + esc(i[2]) : "")}</small>`; return ` <small class="inj" title="Week ${i[0]} injury report">${short ? `${i[1] === "Questionable" ? "Q" : i[1] === "Doubtful" ? "D" : "Out"} wk ${i[0]}` : `${esc(i[1])}, ${esc(i[2] || "undisclosed")} (week ${i[0]} report)`}</small>`; };
 
 /* ------------------------------------------------ the props board, shared by the Props page and each game page */
-const B = store.get("board", { w: "10", sort: "", pos: "", group: false, venue: false, role: false }); B.outs ??= true; let bq = "", bgame = "";
-function board(lg, cat, gid, wide) {
-  const stats = CATS[lg][cat], have = stats.filter(s => P.some(p => p.lg === lg && p.s === s && (!gid || p.gid === gid)));
+const B = store.get("board", { w: "10", sort: "", pos: "", group: false, venue: false, role: false }); B.outs ??= true; let bq = ""; const picked = new Set();      // picked = games chosen on the Player Props page, none means all
+function board(lg, cat, gid, wide) {          // gid: one game id, a set of them, or nothing for every game
+  const inGame = p => !gid || (gid.has ? !gid.size || gid.has(p.gid) : p.gid === gid);
+  const stats = CATS[lg][cat], have = stats.filter(s => P.some(p => p.lg === lg && p.s === s && inGame(p)));
   const stat = have.includes(B.stat) ? B.stat : have[0]; const td = stat === "td";
-  let ps = P.filter(p => p.lg === lg && p.s === stat && G[p.gid] && (!gid || p.gid === gid));
+  let ps = P.filter(p => p.lg === lg && p.s === stat && G[p.gid] && inGame(p));
   let xs = ps.filter(p => lg !== "nba" || !isOut(person(p.pid), G[p.gid])).map(p => propRow(p, B)).filter(Boolean); const gone = lg === "nba" ? new Set(ps.filter(p => isOut(person(p.pid), G[p.gid])).map(p => person(p.pid).n)) : new Set();
   const poss = [...new Set(xs.map(x => x.pl.p))].sort();
   if (B.pos && poss.includes(B.pos)) xs = xs.filter(x => x.pl.p === B.pos);
@@ -401,12 +402,22 @@ app.addEventListener("change", e => { if (e.target.id === "zlg" && e.target.valu
 function propsPage(lg, cat) {
   const cats = Object.keys(CATS[lg]); cat = cats.includes(cat) ? cat : cats.find(c => P.some(p => p.lg === lg && CATS[lg][c].includes(p.s))) || cats[0];
   const gs = [...new Set(P.filter(p => p.lg === lg).map(p => p.gid))].map(i => G[i]).filter(Boolean).sort((a, b) => a.utc < b.utc ? -1 : 1);
-  if (bgame && !gs.some(g => g.id === bgame)) bgame = "";
+  for (const i of picked) if (!gs.some(g => g.id === i)) picked.delete(i);
+  const when = g => `${g.day === today() ? "Today" : dayName(g.day, { weekday: "short" })} ${clock(g)}`, slots = {};
+  for (const g of gs) if (!g.tbd) (slots[g.utc] ??= []).push(g);
+  const shared = Object.values(slots).filter(x => x.length > 1);
   app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>${lname(lg)} Player Props</h1>${sub(lg, 1)}</div><div class="board">
   <nav class="pills scroll" aria-label="Prop type">${cats.map(c => `<a href="#${lg}-props-${c}"${c === cat ? ' aria-current="page"' : ""}>${catName(c)}</a>`).join("")}</nav>
-  <div class="gchips scroll"><button class="all" data-game="" aria-pressed="${!bgame}">All games<small>${gs.length} listed</small></button>${gs.map(g => `<button data-game="${g.id}" aria-pressed="${bgame === g.id}">${logo(lg, g.away, 20)}<span>${esc(g.away.ab)}</span><time>${g.day === today() ? "Today" : dayName(g.day, { weekday: "short" })}<br>${clock(g)}</time>${logo(lg, g.home, 20)}<span>${esc(g.home.ab)}</span></button>`).join("")}</div>
-  <div id="bd">${board(lg, cat, bgame, true)}</div></div></div>`;
-  redraw = () => { $("#bd").innerHTML = board(lg, cat, bgame, true); };
+  <div class="gchips scroll" role="group" aria-label="Choose one or more games"><button class="all" data-game="">All Games<small></small></button>${gs.map(g => `<button data-game="${g.id}">${logo(lg, g.away, 20)}<span>${esc(g.away.ab)}</span><time>${when(g).replace(" ", "<br>")}</time>${logo(lg, g.home, 20)}<span>${esc(g.home.ab)}</span></button>`).join("")}</div>
+  ${shared.length ? `<div class="slots scroll" role="group" aria-label="Choose games by start time"><span>Start Time</span>${shared.map(x => `<button data-slot="${x.map(g => g.id).join(" ")}">${when(x[0])}<small>${x.length} games</small></button>`).join("")}</div>` : ""}
+  <div id="bd"></div></div></div>`;
+  redraw = () => {
+    document.querySelectorAll("[data-game]").forEach(b => b.setAttribute("aria-pressed", b.dataset.game ? picked.has(b.dataset.game) : !picked.size));
+    document.querySelectorAll("[data-slot]").forEach(b => b.setAttribute("aria-pressed", b.dataset.slot.split(" ").every(i => picked.has(i))));
+    $(".gchips .all small").textContent = picked.size ? `${picked.size} of ${gs.length} picked` : `${gs.length} listed`;
+    $("#bd").innerHTML = board(lg, cat, picked, true);
+  };
+  redraw();
 }
 let redraw = () => {};
 
@@ -742,7 +753,8 @@ app.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if ("day" in d) { pick[location.hash.slice(1).split("-")[0] in CATS || LG().includes(location.hash.slice(1)) ? location.hash.slice(1).split("-")[0] : defaultLeague()] = d.day; rerender(); }
   else if ("cbb" in d) { cbbf = d.cbb; rerender(); }
-  else if ("game" in d) { bgame = d.game; const x = $(".gchips").scrollLeft; rerender(); $(".gchips").scrollLeft = x; }
+  else if ("game" in d) { if (!d.game) picked.clear(); else if (!picked.delete(d.game)) picked.add(d.game); redraw(); }
+  else if ("slot" in d) { const ids = d.slot.split(" "), on = ids.every(i => picked.has(i)); ids.forEach(i => on ? picked.delete(i) : picked.add(i)); redraw(); }
   else if ("dv" in d) {
     const k = d.dv, nbaStats = !!$('[data-dv="raw"]');
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
