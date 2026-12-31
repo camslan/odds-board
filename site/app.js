@@ -737,7 +737,9 @@ function defensePage(lg, sub_, view) {
   redraw();
 }
 /* NBA: the defense against this position, then the part of the stat that this player leans on and how the defense does there. Shot figures are against all players. */
-const WHERE = { rim: ["at the rim", "At the rim"], paint: ["in the paint away from the rim", "In the paint away from the rim"], mid: ["from mid-range", "From mid-range"], corner3: ["from the corners", "In the corners"], arc3: ["from above the break", "Above the break"] };
+const WHERE = { rim: "at the rim", paint: "in the paint away from the rim", mid: "from mid-range", corner3: "from the corners", arc3: "from above the break" };
+const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const limits = k => { const w = k > 15, n = w ? 31 - k : k; return `${n > 1 ? "" : "the "}<b class="rk ${tier(k)}">${n > 1 ? nth(n) + "-" : ""}${w ? "worst" : "best"}</b>`; };      // rank 30 gives up the most, so it is the worst at limiting them
 function allVs(st, team, own) {                      // whole-team totals a game in games against this team, or by this team itself, with the rank (30 = most)
   const by = {}; const c = D.nba.dvp.ALL.cols.indexOf(st) + 2, T = Object.keys(D.nba.teams), gs = D.nba.games;
   for (const x of D.nba.dvp.ALL.rows) { const g = gs[x[0]], t = own ? x[1] : g[6] === x[1] ? g[7] : g[6]; if (T.includes(t)) (by[t] ??= []).push(x[c]); }
@@ -751,19 +753,18 @@ function insight(pid, pl, stat, opp, dr, ar) {
   const me = esc(surname(pl.n)), them = "the " + esc(opp.name), The = "The " + esc(opp.name), pos = POSN[pl.p].toLowerCase(), out = [], pc = x => Math.round(x) + "%";
   const noun = { pts: "points", reb: "rebounds", ast: "assists", fg3: "threes", pra: "combined points, rebounds and assists", stl: "steals", blk: "blocks" };
   out.push(`${The} allow ${dr[0].toFixed(1)} ${noun[stat]} a game to opposing ${pos}${rk(dr[1])}${ar ? `. Adjusted for minutes and schedule, that is ${dnum(ar[0], stat)} per 48 minutes${rk(ar[1])}` : ""}.`);
-  const at = c => pl.s?.[D.nba.shotcats.indexOf(c)] || [0, 0], shot = (c, i) => shotVal("ALL", c, opp.ab, "s")?.[i], sr = (c, i) => rk(shotRank("ALL", c, opp.ab, "s", i));
+  const at = c => pl.s?.[D.nba.shotcats.indexOf(c)] || [0, 0], shot = (c, i) => shotVal("ALL", c, opp.ab, "s")?.[i], sr = c => shotRank("ALL", c, opp.ab, "s", 2);
   if (D.nba.shots && (stat === "fg3" || stat === "pts")) {
     const areas = stat === "fg3" ? ["corner3", "arc3"] : AREAL, tot = areas.reduce((a, c) => a + at(c)[0], 0), top = [...areas].sort((a, b) => at(b)[0] - at(a)[0]).filter((c, i) => !i || at(c)[0] / tot >= .2).slice(0, 2);
     if (tot >= 20) {
-      const what = c => { const [a, m] = at(c); return `${pc(a / tot * 100)} ${WHERE[c][0]}${a >= 10 ? `, making ${pc(m / a * 100)}` : ""}`; };
-      out.push(`${me} takes ${top.map(what).map((t, i) => i ? t : t.replace("%", stat === "fg3" ? "% of threes" : "% of shots")).join(", and ")}.`);
-      const d = top.filter(c => shot(c, 0) != null).map(c => `${WHERE[c][1]}, ${them} allow ${shot(c, 0).toFixed(1)}% shooting${sr(c, 0)} on ${shot(c, 2).toFixed(1)} attempts a game${sr(c, 2)}.`); if (d.length) out.push(d.join(" "));
+      out.push(...top.map((c, i) => { const [a, m] = at(c), k = sr(c);
+        return `${i ? "Another" : me + " takes"} ${pc(a / tot * 100)}${i ? " come" : stat === "fg3" ? " of threes" : " of shots"} ${WHERE[c]}${k ? `, where ${them} are ${limits(k)} in the league at limiting attempts (${shot(c, 2).toFixed(1)} a game)` : ""}.${a >= 10 ? ` ${me} makes ${pc(m / a * 100)} there.` : ""}`; }));
     }
   } else if (stat === "reb" || stat === "ast") {
     const sh = teamShare(pid, stat), v = allVs(stat, opp.ab);
     if (sh != null) out.push(`${me} ${stat === "reb" ? "grabs" : "has"} ${pc(sh)} of the team’s ${noun[stat]} in games played.`);
     if (v) out.push(`Teams facing ${them} ${stat === "reb" ? "pull down" : "finish with"} ${v[0].toFixed(1)} ${noun[stat]} a game${rk(v[1])}.`);
-    if (stat === "ast" && D.nba.shots && shot("catch", 0) != null && shot("rim", 0) != null) out.push(`On the shots passes often set up, ${them} allow ${shot("catch", 0).toFixed(1)}% on catch-and-shoot jumpers${sr("catch", 0)} and ${shot("rim", 0).toFixed(1)}% at the rim${sr("rim", 0)}.`);
+    if (stat === "ast" && sr("catch") && sr("rim")) out.push(`On the shots passes often set up, ${them} are ${limits(sr("catch"))} in the league at limiting catch-and-shoot jumpers (${shot("catch", 2).toFixed(1)} a game) and ${limits(sr("rim"))} at limiting shots at the rim (${shot("rim", 2).toFixed(1)}).`);
   } else if (stat === "pra") {
     const g = pl.g.filter(x => D.nba.games[x[0]][0] === D.nba.season && x[2] > 0), sum = st => g.reduce((a, x) => a + x[D.nba.cols.indexOf(st) + 2], 0), parts = ["pts", "reb", "ast"].map(st => [st, sum(st)]).sort((a, b) => b[1] - a[1]), tot = parts.reduce((a, x) => a + x[1], 0);
     if (g.length >= 5 && tot) out.push(`${me} gets ${parts.map(([st, x]) => `${pc(x / tot * 100)} from ${noun[st]}`).join(", ").replace(/, ([^,]*)$/, " and $1")}. Against ${pos}, ${them} rank ${parts.map(([st]) => [noun[st], dvpRank("nba", pl.p, st, opp.ab)]).filter(x => x[1]).map(x => `${rk(x[1][1])} in ${x[0]}`).join(", ").replace(/, ([^,]*)$/, " and $1")}.`);
@@ -772,7 +773,7 @@ function insight(pid, pl, stat, opp, dr, ar) {
   } else if (stat === "blk") {
     const v = allVs("blk", opp.ab); if (v) out.push(`Across all positions, ${them} have ${v[0].toFixed(1)} shots blocked a game${rk(v[1])}.`);
   }
-  return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">Colored numbers are ranks: ${rk(1)} is the toughest matchup, ${rk(30)} the easiest.${/^(pts|fg3|ast)$/.test(stat) && D.nba.shots ? " Shooting allowed is to all positions, adjusted for who took the shots." : ""} <a href="#nba-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
+  return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">Colored numbers are ranks: ${rk(1)} is the toughest matchup, ${rk(30)} the easiest.${/^(pts|fg3|ast)$/.test(stat) && D.nba.shots ? " Attempts are to all positions, adjusted for the offenses faced." : ""} <a href="#nba-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
 }
 /* a player's own shots beside what the opponent gives up there */
 function shotMatch(pid, pl, opp) {
