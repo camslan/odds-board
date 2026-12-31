@@ -201,3 +201,4 @@ aside.board .who p{white-space:normal}.wo{white-space:nowrap}
 @media(max-width:560px){#pop{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:18px 18px 0 0;border-width:1px 0 0}.pf{padding-bottom:max(12px,env(safe-area-inset-bottom))}}
 .nk.back{display:block;padding:0;margin:0;font-size:13px}
 .nt h2{white-space:nowrap}@media(max-width:380px){.nt h2{font-size:18px}.nc button{width:28px}}
+#nlist{overflow:hidden}

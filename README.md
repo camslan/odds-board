@@ -106,6 +106,8 @@ filtering by favorite, underdog or total.
 
 - Moves to the next page every 10 seconds (`NEWS_SECONDS` in `site/app.js`) and starts over from the newest item when fresh news arrives.
   It waits while the mouse or keyboard is on it, when paused or opened up, and for visitors whose device asks for less motion.
+- The panel keeps one height, waits while it is off screen or the page is being scrolled, and never re-measures unless the width changes.
+  Automatic redraws wait for scrolling to stop and put whatever the visitor was looking at back in the same spot.
 
 ## Weather
 

@@ -281,30 +281,37 @@ function newsItem(lg, n, full) {
 function newsRail(lg) {
   const xs = news(lg); if (!xs.length) return "";
   const top = xs[0].t + titleOf(lg, xs[0]); if (N.lg !== lg) N = { lg, at: 0, open: false, off: N.off, top }; else if (N.top !== top) { N.top = top; N.at = 0; }      // fresh news goes back to the front
-  return `<aside class="board news${N.open ? " open" : ""}" id="news"><div class="nt"><h2>Breaking News</h2><div class="nc"><button data-news="prev" aria-label="Earlier page of news">‹</button><span id="npos"></span><button data-news="next" aria-label="Next page of news">›</button><button data-news="pause"></button></div></div><div id="nlist">${xs.map(n => newsItem(lg, n)).join("")}</div>${xs.length > 2 ? `<button class="tog" id="newsmore" aria-expanded="${N.open}">${N.open ? "Show Less" : "Show More News"}</button>` : ""}</aside>`;
+  return `<aside class="board news${N.open ? " open" : ""}" id="news"><div class="nt"><h2>Breaking News</h2><div class="nc"><button data-news="prev" aria-label="Earlier page of news">‹</button><span id="npos"></span><button data-news="next" aria-label="Next page of news">›</button><button data-news="pause"></button></div></div><div id="nlist" style="height:${N.open ? "auto" : (N.h || 340) + "px"}">${xs.map(n => newsItem(lg, n)).join("")}</div>${xs.length > 2 ? `<button class="tog" id="newsmore" aria-expanded="${N.open}">${N.open ? "Show Less" : "Show More News"}</button>` : ""}</aside>`;
 }
 /* The panel shows a few items at a time and moves on by itself. It waits while the mouse or keyboard is on it, while the tab is hidden, when
-   paused or opened up, and for visitors whose device asks for less motion. Its height is that of the tallest page, so nothing below it jumps. */
+   paused or opened up, and for visitors whose device asks for less motion. Its height stays the same from page to page, so nothing below it moves. */
 const NEWS_SECONDS = 10, still = matchMedia("(prefers-reduced-motion: reduce)"), narrow = matchMedia("(max-width: 1020px)");
 let N = { lg: "", at: 0, open: false, off: store.get("newsoff", false), top: "" }, nwait = 0;
+function newsPages(box) {                             // sort the stories into pages; the list keeps its height meanwhile, so the page around it never moves
+  const a = [...box.children]; box.style.height = (N.h || box.offsetHeight) + "px"; a.forEach(x => x.hidden = false);
+  const h = a.map(x => x.getBoundingClientRect().height), room = Math.ceil(Math.max(narrow.matches ? 250 : 340, ...h)); let used = room + 1, p = -1;
+  N.page = h.map(v => { if (used + v > room) { p++; used = 0; } used += v; return p; });      // fill each page in order until the next story does not fit
+  N.pages = p + 1; N.h = room;
+}
 function newsShow(move) {
   const box = $("#nlist"); if (!box) return;
-  const a = [...box.children]; a.forEach(x => { x.hidden = false; x.classList.remove("in"); }); box.style.minHeight = "";
-  const h = a.map(x => x.getBoundingClientRect().height), room = Math.max(narrow.matches ? 230 : 340, ...h), page = []; let used = room + 1, p = -1;      // fill each page in order until the next item does not fit
-  h.forEach((v, i) => { if (used + v > room) { p++; used = 0; } used += v; page[i] = p; });
-  const pages = p + 1, one = N.open || pages < 2;
+  if (!move || !N.page) newsPages(box);
+  const pages = N.pages, one = N.open || pages < 2;
   if (move) { N.at += move; nwait = 0; } N.at = (N.at % pages + pages) % pages;
-  if (!one) { box.style.minHeight = 1 + Math.max(...Array.from({ length: pages }, (_, k) => h.reduce((t, v, i) => t + (page[i] === k ? v : 0), 0))) + "px"; a.forEach((x, i) => { x.hidden = page[i] !== N.at; if (move && !x.hidden) x.classList.add("in"); }); }
+  [...box.children].forEach((x, i) => { x.hidden = !one && N.page[i] !== N.at; x.classList.toggle("in", !!move && !x.hidden); });
+  box.style.height = one ? "auto" : N.h + "px";
   const off = N.off || still.matches && !N.go;
   $(".nc").hidden = one; $("#npos").textContent = `${N.at + 1} of ${pages}`;
   const b = $('[data-news="pause"]'); b.textContent = off ? "▶" : "❚❚"; b.setAttribute("aria-label", off ? "Play: move through the news automatically" : "Pause the news");
 }
 function newsTick() {
-  const n = $("#news"); if (!n || document.hidden || N.open || N.off || still.matches && !N.go || n.matches(":focus-within") && n.querySelector(":focus-visible") || matchMedia("(hover:hover)").matches && n.matches(":hover")) return;
+  const n = $("#news"); if (!n || document.hidden || scrolling() || N.open || N.off || still.matches && !N.go || n.matches(":focus-within") && n.querySelector(":focus-visible") || matchMedia("(hover:hover)").matches && n.matches(":hover")) return;
+  const at = n.getBoundingClientRect(); if (at.bottom < 80 || at.top > innerHeight) return;      // nobody can see it, so it waits
   if (++nwait >= NEWS_SECONDS && !$(".nc").hidden) newsShow(1);
 }
 for (const m of [still, narrow]) m.addEventListener("change", () => newsShow());
-addEventListener("resize", () => newsShow()); document.fonts?.ready.then(() => newsShow()); setInterval(newsTick, 1e3);
+let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; newsShow(); } });      // a phone's address bar sliding away only changes the height
+ document.fonts?.ready.then(() => newsShow()); setInterval(newsTick, 1e3);
 function gameNews(g) {
   const xs = news(g.lg).filter(n => n.gid === g.id || !n.gid && n.kind !== "news" && n.p.some(p => [g.away.ab, g.home.ab].includes(D[g.lg].players[p]?.t)));
   return xs.length ? `<section class="sect"><h2>News and Line Moves</h2><div class="board news full"><p class="lede">Each move compares Kalshi’s price 15 minutes before the news with the price 45 minutes after. A prop is only listed if ${g.lg === "nba" ? "its implied line shifted by at least 1.5 (0.7 for rebounds, assists and threes) and " : ""}its price moved at least 4¢, at least twice as much as in the hour before. The timing points to the news, but it can’t prove the news was the only cause. The big numbers are the implied line, where over and under are both 50¢.</p>${xs.map(n => newsItem(g.lg, n, true)).join("")}</div></section>` : "";
@@ -787,7 +794,13 @@ function route() {
   if (last !== h && last !== null && !(h.startsWith("player-") && last.startsWith(h.split("-").slice(0, 3).join("-"))) && !(a[1] === "props" && last.includes("-props")) && !(a[1] === "defense" && last.includes("-defense"))) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
   last = h;
 }
-const rerender = () => { const y = scrollY, x = [...app.querySelectorAll(".scroll")].map(e => e.scrollLeft); route(); const now = app.querySelectorAll(".scroll"); if (now.length === x.length) now.forEach((e, i) => e.scrollLeft = x[i]); scrollTo(0, y); };
+let lastScroll = 0; addEventListener("scroll", () => lastScroll = Date.now(), { passive: true }); const scrolling = () => Date.now() - lastScroll < 600;
+const settled = f => scrolling() ? setTimeout(settled, 300, f) : f();      // automatic redraws wait until the visitor stops scrolling
+/* what the visitor is looking at, so it can be put back in the same spot if something above it grew or shrank */
+const spots = () => { const n = $("#news"), t = n?.getBoundingClientRect().top; if (t >= 0 && t < innerHeight) return [["#news", 0, t]];
+  const seen = {}, out = []; for (const e of app.querySelectorAll("a[href]")) { if (n?.contains(e)) continue; const h = `a[href="${CSS.escape(e.getAttribute("href"))}"]`, k = seen[h] = (seen[h] ?? -1) + 1, y = e.getBoundingClientRect().top; if (y >= 0 && y < innerHeight) out.push([h, k, y]); } return out; };
+const rerender = () => { const y = scrollY, at = y > 0 ? spots() : [], x = [...app.querySelectorAll(".scroll")].map(e => e.scrollLeft); route(); const now = app.querySelectorAll(".scroll"); if (now.length === x.length) now.forEach((e, i) => e.scrollLeft = x[i]); if (scrollY !== y) scrollTo(0, y);
+  for (const [q, k, top] of at) { const e = [...app.querySelectorAll(q)].filter(e => q === "#news" || !e.closest("#news"))[k]; if (e) { const d = e.getBoundingClientRect().top - top; if (Math.abs(d) >= 1) scrollBy(0, d); break; } } };
 const saveV = () => { store.set("dvp2", { adj: V.adj, w: V.w, sc: V.sc, att: V.att, beat: V.beat }); redraw(); };
 const saveB = () => { store.set("board", B); redraw(); };
 app.addEventListener("click", e => {
@@ -864,12 +877,13 @@ async function scores() {
   for (const [lg, , path, qs] of D.leagues) {
     const live = D.games.filter(g => g.lg === lg && g.state !== "post" && new Date(g.utc) - Date.now() < 9e5 && Date.now() - new Date(g.utc) < 432e5);
     for (const t of new Set(live.map(g => g.et))) try { const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${t.replace(/-/g, "")}&limit=300${qs}`)).json();
-      for (const e of j.events || []) { const g = G[e.id], c = e.competitions[0]; if (!g) continue; g.state = c.status.type.state; g.status = c.status.type.shortDetail; changed = true;
-        for (const x of c.competitors) { g[x.homeAway].score = g.state === "pre" ? null : x.score; g[x.homeAway].win = !!x.winner; } } } catch {}
+      for (const e of j.events || []) { const g = G[e.id], c = e.competitions[0]; if (!g) continue; const was = JSON.stringify([g.state, g.status, g.away.score, g.home.score, g.away.win, g.home.win]); g.state = c.status.type.state; g.status = c.status.type.shortDetail;
+        for (const x of c.competitors) { g[x.homeAway].score = g.state === "pre" ? null : x.score; g[x.homeAway].win = !!x.winner; }
+        if (was !== JSON.stringify([g.state, g.status, g.away.score, g.home.score, g.away.win, g.home.win])) changed = true; } } catch {}
   }
-  if (changed && idle() && !location.hash.startsWith("#player")) rerender();
+  if (changed) settled(() => idle() && !location.hash.startsWith("#player") && rerender());
 }
-function odds() { if (!idle()) return; const s = document.createElement("script"), b = D.built; s.src = "data.js?" + Date.now(); s.onload = () => { s.remove(); if (window.DATA.built !== b) { load(); if (!location.hash.startsWith("#player")) rerender(); } }; s.onerror = () => s.remove(); document.head.append(s); }
+function odds() { if (!idle()) return; const s = document.createElement("script"), b = D.built; s.src = "data.js?" + Date.now(); s.onload = () => { s.remove(); if (window.DATA.built !== b) settled(() => { load(); if (!location.hash.startsWith("#player")) rerender(); }); }; s.onerror = () => s.remove(); document.head.append(s); }
 if (window.DATA) load();
 route();
 if (D && !/claude/.test(location.host)) { scores(); setInterval(scores, 6e4); setInterval(odds, 3e5); }
