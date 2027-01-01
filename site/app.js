@@ -653,7 +653,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${rows.length && can ? `<div class="lg_"><i></i><i class="m"></i>${can[3]}<label><input type="checkbox" id="gray"${ch ? " checked" : ""}>Show ${can[2]}</label>${ch ? `<span>(${avg(rows.map(r => r[ch[0]]).filter(x => x != null)).toFixed(1)} a game)</span>` : ""}</div>` : ""}${rows.length ? `<div class="chart"><div class="ax" aria-hidden="true">${ticks.map(t => `<span style="bottom:${t / max * 88}%"><b>${t}</b></span>`).join("")}</div><div class="plot">${bars.map((r, i) => `<button class="${r[stat] >= k ? "" : "m"}" data-i="${rows.indexOf(r)}" aria-label="${yr(lg, r.season)} ${when(r)} ${r.home ? "vs" : "at"} ${r.opp}: ${r[stat]}${cv(r) != null ? ` on ${cv(r)} ${ch[1]}` : ""}">${cv(r) != null ? `<u style="height:${cv(r) / max * 88}%"></u>` : ""}${lab ? ch ? `<span class="of" style="bottom:${Math.max(1.5, Math.max(r[stat], cv(r) || 0) / max * 88)}%">${r[stat]}${cv(r) != null ? "/" + cv(r) : ""}</span>` : `<span>${r[stat]}</span>` : ""}<i style="height:${Math.max(1.5, r[stat] / max * 88)}%"></i></button>`).join("")}</div><div class="pl"><div class="thr" style="bottom:${(k - .5) / max * 88}%"><span>${k - .5}</span></div></div>${xl ? `<div class="xl" aria-hidden="true">${bars.map(r => `<span>${r.home ? "" : r.neutral ? "" : "@"}${r.opp}<br>${when(r).replace("wk ", "W")}</span>`).join("")}</div>` : `<div class="xl"><span style="text-align:left;max-width:none">Oldest</span><span style="text-align:right;max-width:none">Latest${rows.length > 40 ? " 40 shown" : ""}</span></div>`}</div>` : `<p class="empty">No games match all of those filters. Remove one to widen the search.</p>`}
   ${p ? moveTag(p, true) : ""}
   ${dr ? nba ? insight(pid, pl, stat, sp.opp, dr, ar) : insightNFL(pid, pl, stat, sp.opp, dr, ar) : ""}
-  ${nba ? roleHTML(pid, stat, F.mates) : ""}
+  ${nba ? roleHTML(pid, stat, F.mates) + ooHTML(pid, pl, stat, g) : ""}
   ${p && p.r.length > 1 ? `<h2>Every Kalshi Line</h2><div class="scroll"><table class="splits"><thead><tr><th>Line</th><th>Price</th><th>Hit rate</th><th>Hits</th><th>Edge</th></tr></thead><tbody>${p.r.map(r => { const x = rate(rows, stat, r[0]); return `<tr><td><button data-k="${r[0]}" aria-pressed="${r[0] === k}">${r[0]}+</button></td><td>${money(r[3])}</td><td>${x == null ? "–" : Math.round(x) + "%"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${hitsOf(rows, stat, r[0])} of ${rows.length}</td><td>${edgeHTML(x != null && live(r[3]) ? x - r[3] : null)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
   ${nba ? "" : redZoneTeam(pid, pl)}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
@@ -665,6 +665,43 @@ function playerResults(pid, pl, stat, p, g, sp) {
 const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}</p><p><a href="#today" style="text-decoration:underline">Go to today’s Schedule</a></p></div>`; redraw = () => {}; };
 
 /* ------------------------------------------------ router + events */
+/* ------------------------------------------------ nba on/off court */
+/* Each team's file lists every game and five-man lineup with its seconds and what each of the five did (nba_on_off in build.py), so any mix of teammates on or off the court can be added up here. */
+const OOK = ["fgm", "fg3", "ftm", "fga", "fg3a", "fta", "reb", "ast", "stl", "blk", "tov"], OOW = { s: "This Season", 15: "Last 15", 5: "Last 5" }, OOMIN = 50;
+const OOT = { pts: "Points", reb: "Rebounds", ast: "Assists", pra: "Pts + Reb + Ast", fg3: "Threes", fg3a: "Threes Taken", fga: "Shots", fta: "Free Throws Taken", stl: "Steals", blk: "Blocks", usg: "Usage" };
+const ooFiles = {}, ooRows = {}; let OO = { pid: "", m: null, w: "s", all: false, skip: [] };
+function ooTeam(t) {       // null while the file is on its way, undefined when there is none
+  const h = D.nba.oo?.[t]; if (!h) return;
+  const f = ooFiles[t] ??= {};
+  if (f.want !== h) { f.want = h; const e = document.createElement("script"); e.src = `onoff/${t}.js?v=${h}`; e.onload = () => { f.ok = true; delete ooRows[t]; e.remove(); ooDraw(); }; e.onerror = () => { f.bad = true; e.remove(); ooDraw(); }; document.head.append(e); }
+  const T = window.ONOFF?.[t]; if (!T || !f.ok) return f.bad ? undefined : null;
+  return ooRows[t] ??= { g: T.g, r: T.r.map(x => ({ g: parseInt(x.slice(0, 2), 36), p: [...x.slice(2, 7)].map(c => T.p[parseInt(c, 36)]), s: parseInt(x.slice(7, 10), 36) / 10, c: [0, 1, 2, 3, 4].map(i => [...x.slice(10 + i * OOK.length, 10 + (i + 1) * OOK.length)].map(c => parseInt(c, 36))) })) };
+}
+function ooSum(rows, pid) {      // minutes, and everything per 36 of them; usage is the share of the team's shots, free-throw trips and turnovers while on the court
+  const c = OOK.map(() => 0); let s = 0, team = 0; const use = z => z[3] + .44 * z[5] + z[10];
+  for (const x of rows) { const i = x.p.indexOf(pid); s += x.s; x.c[i].forEach((v, k) => c[k] += v); for (const z of x.c) team += use(z); }
+  const o = { min: s / 60 }; OOK.forEach((k, i) => o[k] = s ? c[i] / s * 2160 : 0); o.pts = 2 * o.fgm + o.fg3 + o.ftm; o.pra = o.pts + o.reb + o.ast; o.usg = team ? use(c) / team * 100 : 0; return o;
+}
+const ooIs = (x, m) => Object.entries(m).every(([i, v]) => x.p.includes(i) === (v === "on"));
+function ooHTML(pid, pl, stat, g) {
+  const T = ooTeam(pl.t), P = D.nba.players, head = `<section id="oo"><h2>On/Off Court</h2>`; if (T === undefined) return ooFiles[pl.t]?.bad ? `${head}<p class="lede">The on/off numbers did not load. Reload the page to try again.</p></section>` : "";
+  if (T === null) return `${head}<p class="lede" style="min-height:560px">Loading…</p></section>`;
+  const all = T.r.filter(x => x.p.includes(pid)); if (!all.length) return `${head}<p class="lede">${esc(pl.n)} has not played for ${esc(pl.t)} this season.</p></section>`;
+  const gone = ruledOut("nba", pl, g).filter(i => i !== pid && T.r.some(x => x.p.includes(i)));
+  if (OO.pid !== pid) { OO = { pid, m: {}, w: "s", all: false, skip: [] }; for (const i of gone) { const m = { ...OO.m, [i]: "off" }; if (ooSum(all.filter(x => ooIs(x, m)), pid).min >= OOMIN) OO.m = m; else OO.skip.push(i); } }      // start with ruled-out teammates off the court, as the game log filter does
+  const base = all.filter(x => OO.w === "s" || x.g >= T.g - OO.w), a = ooSum(base.filter(x => ooIs(x, OO.m)), pid), picks = Object.entries(OO.m), b = ooSum(base.filter(x => !ooIs(x, OO.m)), pid), mins = n => `${Math.round(n).toLocaleString("en-US")} ${Math.round(n) === 1 ? "minute" : "minutes"}`, nm = i => esc(surname(P[i].n));
+  const say = v => picks.filter(x => x[1] === v).map(x => nm(x[0])), side = [["off", say("off")], ["on", say("on")]].filter(x => x[1].length).map(([v, n]) => `${andList(n)} ${v}`).join(", "), skip = OO.skip.filter(i => !OO.m[i]);
+  const val = (o, k) => k === "usg" ? o.usg.toFixed(1) + "%" : o[k].toFixed(1), keys = [...new Set([stat, "pts", "reb", "ast", "fg3", "fga", "fg3a", "fta", "usg"])], two = picks.length && b.min >= 1;
+  const row = k => { const d = Math.round(a[k] * 10) / 10 - Math.round(b[k] * 10) / 10, cut = k === "usg" ? 2 : Math.max(.3, b[k] * .1); return `<tr class="${k === stat ? "hot" : ""}"><td>${OOT[k]}</td><td>${val(a, k)}</td>${two ? `<td>${val(b, k)}</td><td class="${d >= cut ? "up" : d <= -cut ? "dn" : ""}">${d > .04 ? "+" : d < -.04 ? "−" : ""}${Math.abs(d).toFixed(1)}</td>` : ""}</tr>`; };
+  const on = {}; for (const x of base) for (const i of x.p) on[i] = (on[i] || 0) + x.s; const ids = [...new Set([...gone, ...picks.map(x => x[0]), ...Object.keys(P).filter(i => i !== pid && on[i] >= 600 && P[i].t === pl.t).sort((x, y) => on[y] - on[x])])], show = OO.all ? ids : ids.filter((i, k) => k < 8 || OO.m[i]);
+  const cell = (i, v) => { const o = ooSum(base.filter(x => ooIs(x, { [i]: v })), pid); return `<td>${o.min < 1 && OO.m[i] !== v ? "–" : `<button data-oo="${i}" data-v="${v}" aria-pressed="${OO.m[i] === v}" aria-label="${esc(P[i].n)} ${v} the court: ${val(o, stat)} in ${mins(o.min)}">${o.min < 1 ? "–" : val(o, stat)}<small>${Math.round(o.min).toLocaleString("en-US")} min</small></button>`}</td>`; };
+  return `${head}<div class="ctl rw_" role="group" aria-label="Games counted">${["s", 15, 5].map(k => `<button class="tog" data-ow="${k}" aria-pressed="${String(k) === String(OO.w)}">${OOW[k]}</button>`).join("")}</div>
+  <p class="rzs"><b>${mins(a.min)}</b> ${side ? `with ${side}` : "with anyone"}${a.min >= 1 && a.min < 100 ? ", a small sample" : ""}${picks.length ? ` <button class="lk" data-oo="">Clear</button>` : ""}</p>${skip.length ? `<p class="lede">${andList(skip.map(nm))} ${skip.length > 1 ? "are" : "is"} also ruled out, but too few minutes would be left.</p>` : ""}
+  ${a.min >= 1 ? `<div class="scroll"><table class="splits mu"><thead><tr><th>Per 36 Minutes</th><th>${picks.length ? "Selected" : "All Minutes"}</th>${two ? "<th>Others</th><th>Change</th>" : ""}</tr></thead><tbody>${keys.map(row).join("")}</tbody></table></div>` : `<p class="lede">${esc(surname(pl.n))} has not played with that group.</p>`}
+  <table class="splits oot"><thead><tr><th>${OOT[stat]} per 36</th><th>Off Court</th><th>On Court</th></tr></thead><tbody>${show.map(i => `<tr><td>${esc(P[i].n)}${gone.includes(i) ? " " + inj(P[i], 1) : ""}</td>${cell(i, "off")}${cell(i, "on")}</tr>`).join("")}</tbody></table>${ids.length > show.length || OO.all ? `<button class="tog" id="ooall">${OO.all ? "Show Fewer" : "Show All Teammates"}</button>` : ""}</section>`;
+}
+function ooDraw() { const e = $("#oo"), r = $("#res"); if (e && gctx && lgOf(gctx.pid) === "nba") e.outerHTML = ooHTML(gctx.pid, person(gctx.pid), r._stat, gctx.g); }
+
 /* ------------------------------------------------ nfl red zone report */
 const RZ = { w: "s", sort: "n", show: 12 }, RZW = { s: "This Season", 10: "Last 10", 5: "Last 5", 3: "Last 3" };
 /* Each player's chances from the 20 or closer, week by week, next to everyone's at the position on that team: carries plus targets for backs,
@@ -985,6 +1022,9 @@ app.addEventListener("click", e => {
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
     if (nbaStats) { V.sort = 0; rerender(); } saveV();
   }
+  else if ("oo" in d) { const m = { ...OO.m }; if (!d.oo) OO.m = {}; else { if (m[d.oo] === d.v) delete m[d.oo]; else m[d.oo] = d.v; OO.m = m; } OO.skip = []; ooDraw(); if (!e.detail && d.oo) $(`[data-oo="${d.oo}"][data-v="${d.v}"]`)?.focus({ preventScroll: true }); }
+  else if ("ow" in d) { OO.w = d.ow === "s" ? "s" : +d.ow; ooDraw(); if (!e.detail) $(`[data-ow="${d.ow}"]`)?.focus({ preventScroll: true }); }
+  else if (b.id === "ooall") { OO.all = !OO.all; ooDraw(); }
   else if ("rw" in d) { RZ.w = d.rw; const z = $("#rzp"); if (z) z.outerHTML = redZoneTeam(z.dataset.p, D.nfl.players[z.dataset.p]); else redraw(); if (!e.detail) $(`[data-rw="${RZ.w}"]`)?.focus({ preventScroll: true }); }
   else if (b.id === "rzmore") { RZ.show += 12; redraw(); }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }

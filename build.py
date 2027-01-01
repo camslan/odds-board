@@ -13,7 +13,7 @@ Sources
   NBA game logs                                         : sportsdataverse data releases
   NBA closing spreads, rosters, injuries                : ESPN public JSON
 """
-import argparse, datetime as dt, gzip, http.server, io, json, os, re, threading, time, unicodedata
+import argparse, datetime as dt, gzip, hashlib, http.server, io, json, os, re, threading, time, unicodedata
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -608,6 +608,84 @@ def nba_shots(season, box):
 
 NBA_DVP = ["min", "pts", "reb", "ast", "fg3", "pra", "stl", "blk", "tov", "fp"]
 
+OO = ["fgm", "fg3", "ftm", "fga", "fg3a", "fta", "reb", "ast", "stl", "blk", "tov"]     # what each player did in each lineup; points follow from the first three
+
+def b36(n, w):
+    s = ""
+    while n: n, k = divmod(n, 36); s = "0123456789abcdefghijklmnopqrstuvwxyz"[k] + s
+    return s.rjust(w, "0")
+
+
+def nba_on_off(season, box):
+    """Who was on the court for every second, rebuilt from the starters and the substitutions in the play by play. box: this season's regular-season player rows.
+    Returns {team: {p: [player ids], g: number of games, r: [row, ...]}}, one row per game and five-man lineup, in base 36: game (2), the five players (1 each),
+    tenths of a second (3), then each player's OO counts (1 each). Free throws belong to the lineup that was out there for the foul, as in official plus/minus.
+    A team's game is left out if anyone's rebuilt minutes or plus/minus do not agree with the box score."""
+    import pandas as pd
+    from collections import Counter
+    c = ["game_id", "type_text", "period_number", "clock_minutes", "clock_seconds", "home_team_id", "home_score", "away_score", "athlete_id_1", "sub_in_player_id", "sub_out_player_id", "is_free_throw", "is_field_goal", "is_made_shot",
+         "points_attempted", "scoring_play", "shot_family", "shooter_player_id", "assist_player_id", "block_player_id", "steal_player_id", "rebound_player_id", "turnover_player_id"]
+    p = pd.read_parquet(io.BytesIO(fetch(NBA_PBP.format(season))), columns=c); p["gid"] = p.game_id.astype(int).astype(str); p["clock"] = pd.to_numeric(p.clock_minutes) * 60 + pd.to_numeric(p.clock_seconds)
+    who = [x for x in c if x.endswith("player_id") or x == "athlete_id_1"]; p[who] = p[who].astype(float).fillna(0).astype(int)
+    day = box.drop_duplicates("gid").set_index("gid").date; plays = {g: x for g, x in p[p.gid.isin(set(day.index))].groupby("gid", sort=False)}
+    rows, left = {}, 0
+    for gid in day.sort_values(kind="stable").index:
+        if gid not in plays: continue
+        bx, x = box[box.gid == gid], plays[gid]; team = dict(zip(bx.pid.astype(int), bx.team)); home = int(x.home_team_id.iloc[0]); home = bx.team[bx.team_id == home].iloc[0]
+        on = {t: set(z.pid[z.starter == True].astype(int)) for t, z in bx.groupby("team")}
+        if len(on) != 2 or any(len(v) != 5 for v in on.values()): left += 2; continue
+        now = lambda: {t: tuple(sorted(v)) for t, v in on.items()}
+        five = foul = now(); sec, did, pm = Counter(), Counter(), Counter(); per, clk, hs, as_ = 1, 720, 0, 0
+        def run(s):
+            if s > 0:
+                for t, v in five.items(): sec[t, v] += s
+        def add(pid, k, at=None):
+            t = team.get(pid)
+            if t is None: return
+            for v in (at, five) if at else (five,):
+                if pid in v[t]: did[t, v[t], pid, k] += 1; return
+        for q in x.itertuples():
+            if q.period_number != per: run(clk); per, clk = q.period_number, 720 if q.period_number <= 4 else 300
+            if q.clock < clk: run(clk - q.clock); clk = q.clock
+            ft = q.is_free_throw == True
+            if "Foul" in q.type_text or ("Technical" in q.type_text and not ft): foul = five
+            up = q.home_score - hs - q.away_score + as_; hs, as_ = q.home_score, q.away_score
+            if up:
+                for t, v in (foul if ft else five).items():
+                    for i in v: pm[i] += up if t == home else -up
+            if q.type_text == "Substitution":
+                i, o = q.sub_in_player_id, q.sub_out_player_id; t = team.get(i) or team.get(o)
+                if t: on[t].discard(o); on[t].add(i); five = now()
+                continue
+            if ft:
+                add(q.athlete_id_1, "fta", foul)
+                if q.scoring_play == True: add(q.athlete_id_1, "ftm", foul)
+            elif q.is_field_goal == True:
+                made, three = q.is_made_shot == True, q.points_attempted == 3
+                if made or q.shot_family != "heave":      # a missed heave at the buzzer is charged to the team, not the player
+                    for k, ok in (("fga", 1), ("fg3a", three), ("fgm", made), ("fg3", made and three)):
+                        if ok: add(q.shooter_player_id, k)
+                if made: add(q.assist_player_id, "ast")
+                add(q.block_player_id, "blk")
+            for k, i in (("reb", q.rebound_player_id), ("stl", q.steal_player_id), ("tov", q.turnover_player_id)):
+                if i: add(i, k)
+        run(clk); mine = Counter()
+        for (t, v), s in sec.items():
+            for i in v: mine[i] += s
+        for t, z in bx.groupby("team"):
+            if any(len(v) != 5 for (u, v) in sec if u == t) or any(abs(mine[int(i)] / 60 - m) > 1.01 or abs(pm[int(i)] - float(d or 0)) > 3 for i, m, d in zip(z.pid, z.minutes, z.plus_minus)): left += 1; continue
+            T = rows.setdefault(t, dict(p=[], g=0, r=[]))
+            for u, v in dict.fromkeys([*sec, *(k[:2] for k in did)]):      # a lineup can be there for a free throw and no time at all
+                if u != t or len(v) != 5: continue
+                s = sec[u, v]
+                for i in v:
+                    if str(i) not in T["p"]: T["p"].append(str(i))
+                T["r"].append(b36(T["g"], 2) + "".join(b36(T["p"].index(str(i)), 1) for i in v) + b36(round(s * 10), 3) + "".join(b36(min(did[t, v, i, k], 35), 1) for i in v for k in OO))
+            T["g"] += 1
+    log(f"nba on/off: {sum(t['g'] for t in rows.values())} team games, {left} left out")
+    return rows
+
+
 def nba_dvp(b, season):
     """Box score side: one row per offense, game and position, plus how often players beat their own average against each defense."""
     r = b[(b.season == season) & (b.season_type == 2)].copy()
@@ -670,12 +748,14 @@ def build_nba():
     except Exception as e: log(f"! nba shots: {e!r}"); shots, shooters = None, {}
     try: pot = potential_assists(season, b)
     except Exception as e: log(f"! nba potential assists: {e!r}"); pot = {}
+    try: onoff = nba_on_off(season, b[(b.season == season) & (b.season_type == 2)])
+    except Exception as e: log(f"! nba on/off: {e!r}"); onoff = {}
     for pid, rows in logs.items():
         for x in rows: x.append(pot.get((pid, x[0])))
     cols = cols + ["past"]
     names = b[b.season == season].drop_duplicates("team").set_index("team")
     log(f"nba: {len(logs)} players, {len(b)} game logs, {sum(g[10] is not None for g in G)} of {len(G)} games with a spread, through {t.date.max()}")
-    return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D, dvp=dvp, beat=beat, shots=shots, shotcats=SHOTS, shooters=shooters, slots={**b.drop_duplicates("pid").set_index("pid").pos.to_dict(), **slots},
+    return dict(season=season, through=t.date.max(), cols=cols, games=G, logs=logs, defense=D, dvp=dvp, beat=beat, shots=shots, shotcats=SHOTS, shooters=shooters, onoff=onoff, slots={**b.drop_duplicates("pid").set_index("pid").pos.to_dict(), **slots},
                 teams={t: f"{r.team_location} {r.team_name}" for t, r in names.sort_index().iterrows()})
 
 
@@ -733,6 +813,15 @@ def nba_injuries():
             m = next((re.search(r"/id/(\d+)", l.get("href", "")) for l in i["athlete"].get("links", []) if "/id/" in l.get("href", "")), None)
             if m and i.get("status") in ("Out", "Day-To-Day", "Doubtful", "Questionable"): out[m.group(1)] = [None, i["status"], (i.get("details") or {}).get("type") or "", (i.get("details") or {}).get("returnDate")]
     return out
+
+
+def write_on_off(teams):
+    """One small file per team, which a player's page loads only when it is opened. Returns {team: fingerprint} so the page knows which files exist and when one changed."""
+    out = SITE / "onoff"; out.mkdir(exist_ok=True); marks = {}
+    for t, v in teams.items():
+        s = json.dumps(v, separators=(",", ":")); marks[t] = hashlib.md5(s.encode()).hexdigest()[:8]
+        (out / f"{t}.js").write_text(f'(window.ONOFF??={{}})["{t}"]={s};\n')
+    return marks
 
 
 # ---------------------------------------------------------------- nba starting lineups
@@ -1109,7 +1198,7 @@ def build(odds_only=False, auto=False):
     with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl_dvp5", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
-        f_nbas = ex.submit(cached, "nba_dvp2", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_nbas = ex.submit(cached, "nba_dvp3", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule(); attach_weather(games)
@@ -1146,6 +1235,7 @@ def build(odds_only=False, auto=False):
     log(f"props: {len(props)} player lines")
     sprites = build_sprites(games, nfl, nba)
     used, logs, slots, shooters = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs"), nbas.pop("slots"), nbas.pop("shooters")
+    nbas["oo"] = write_on_off(nbas.pop("onoff", {}))
     lineups = {}
     if "nba" in active:
         try: lineups = build_lineups(games, nba, hurt, logs, nbas["games"], nbas["cols"], nbas["season"], slots); used |= {p for v in lineups.values() for x in v.values() for p in x["p"]}

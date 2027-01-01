@@ -105,6 +105,15 @@ filtering by favorite, underdog or total.
   from the Red Zone report (quarterbacks: share of the team's red-zone carries in games played) and what the defense allows to that position.
 - Areas are left out under 50 passes, 25 carries, 15 targets or 15 quarterback runs.
 
+## On/Off Court (NBA)
+
+- `nba_on_off` in `build.py` follows the starters and every substitution through ESPN's play by play to know the five on the court at each moment.
+  Free throws count for the lineup that was out there for the foul, the rule official plus/minus uses. A team's game is left out if anyone's rebuilt
+  minutes (over 1 off) or plus/minus (over 3 off) disagree with the box score, about 2% of games.
+- `site/onoff/TEAM.js` holds one row per game and lineup. A player's page loads only that team's file, and adds up any mix of teammates on or off.
+- Regular season games of the current season with the player's current team. Usage is the share of the team's shots, free throws (times 0.44) and
+  turnovers while the player is on the court. Ruled-out teammates start as off, as long as 50 minutes are left.
+
 ## Red Zone report (NFL)
 
 - Chances from the opponent's 20 or closer, regular season. Running backs: carries plus targets, out of all those to the team's running backs.
