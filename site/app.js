@@ -688,9 +688,9 @@ function redZone(pos, team, w, pid_) {
 }
 const rzTop = xs => Math.max(4, ...xs.flatMap(x => x.weeks.map(w => w.all)));
 function rzChart(x, max, big) {
-  const back = D.nfl.players[x.pid].p === "RB", step = max > 10 ? 5 : max > 5 ? 2 : 1, H = big ? 82 : 74, ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step), gs = D.nfl.games, pl_ = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
+  const back = D.nfl.players[x.pid].p === "RB", step = max > 10 ? 5 : max > 5 ? 2 : 1, H = big ? 86 : 78, ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step), gs = D.nfl.games, pl_ = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
   const tip = w => { const g = gs[w.gi], home = g[7] === x.t; return [w.on ? `${w.n} of ${w.all} (${w.all ? Math.round(w.n / w.all * 100) : 0}%)` : `Did not play, team had ${w.all}`, `Week ${w.wk}, ${home ? "vs" : "at"} ${home ? g[6] : g[7]}`, ...(w.n ? [[back ? pl_(w.car, "carry").replace("carrys", "carries") : "", pl_(w.tgt, "target"), `${w.in10} inside the 10`, w.td ? pl_(w.td, "TD") : ""].filter(Boolean).join(", ")] : [])].join("|"); };
-  return `<div class="chart rzc${big ? " tall" : ""}"><div class="ax" aria-hidden="true">${ticks.map(t => `<span style="bottom:${t / max * H}%"><b>${t}</b></span>`).join("")}</div><div class="plot">${x.weeks.map(w => `<button data-rt="${esc(tip(w))}" aria-label="${esc(tip(w).replaceAll("|", ", "))}"><u style="height:${w.all / max * H}%"></u><span class="of" style="bottom:${w.all / max * H}%"><b>${w.on ? w.n : "–"}</b>${w.all}</span><i class="${w.n ? rzColor(D.nfl.players[x.pid].p, w.n, w.all) : ""}" style="height:${w.n / max * H}%"></i></button>`).join("")}</div><div class="xl" aria-hidden="true"><em>Wk</em>${x.weeks.map(w => `<span>${w.wk}</span>`).join("")}</div></div>`;
+  return `<div class="chart rzc${big ? " tall" : ""}"><div class="ax" aria-hidden="true">${ticks.map(t => `<span style="bottom:${t / max * H}%"><b>${t}</b></span>`).join("")}</div><div class="plot">${x.weeks.map(w => `<button data-rt="${esc(tip(w))}" aria-label="${esc(tip(w).replaceAll("|", ", "))}"><u style="height:${w.all / max * H}%"></u><span class="of" style="bottom:${w.all / max * H}%">${w.on ? "" : "<b>–</b>"}${w.all}</span><i class="${w.n ? rzColor(D.nfl.players[x.pid].p, w.n, w.all) : ""}" style="height:${w.n / max * H}%"></i></button>`).join("")}</div><div class="xl" aria-hidden="true"><em>Wk</em>${x.weeks.map(w => `<span>${w.wk}</span>`).join("")}</div></div>`;
 }
 const rzWin = () => Object.entries(RZW).sort((a, b) => (b[0] === "s") - (a[0] === "s") || b[0] - a[0]).map(([k, t]) => `<button class="tog" data-rw="${k}" aria-pressed="${k === RZ.w}">${t}</button>`).join("");
 const rzSum = x => `<b>${Math.round(x.share)}%</b> ${x.n} of ${x.all}, ${x.in10} inside the 10, ${x.td} ${x.td === 1 ? "TD" : "TDs"}`;
@@ -985,7 +985,7 @@ app.addEventListener("click", e => {
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
     if (nbaStats) { V.sort = 0; rerender(); } saveV();
   }
-  else if ("rw" in d) { RZ.w = d.rw; const e = $("#rzp"); if (e) e.outerHTML = redZoneTeam(e.dataset.p, D.nfl.players[e.dataset.p]); else redraw(); $(`[data-rw="${RZ.w}"]`)?.focus({ preventScroll: true }); }
+  else if ("rw" in d) { RZ.w = d.rw; const z = $("#rzp"); if (z) z.outerHTML = redZoneTeam(z.dataset.p, D.nfl.players[z.dataset.p]); else redraw(); if (!e.detail) $(`[data-rw="${RZ.w}"]`)?.focus({ preventScroll: true }); }
   else if (b.id === "rzmore") { RZ.show += 12; redraw(); }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }
   else if ("do" in d) { V.open = V.open === d.do ? "" : d.do; redraw(); $(`[data-do="${d.do}"]`)?.focus({ preventScroll: true }); }
