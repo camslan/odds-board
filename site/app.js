@@ -695,8 +695,8 @@ function rzChart(x, max, big) {
 const rzWin = () => Object.entries(RZW).sort((a, b) => (b[0] === "s") - (a[0] === "s") || b[0] - a[0]).map(([k, t]) => `<button class="tog" data-rw="${k}" aria-pressed="${k === RZ.w}">${t}</button>`).join("");
 const rzSum = x => `<b>${Math.round(x.share)}%</b> ${x.n} of ${x.all}, ${x.in10} inside the 10, ${x.td} ${x.td === 1 ? "TD" : "TDs"}`;
 /* Bar color by share of the week's chances. Tight ends get a smaller piece of the pie, so they have their own cutoffs. */
-const rzColor = (pos, n, all) => { const p = n / all * 100; return pos === "TE" ? p <= 10 ? "r" : p <= 20 ? "o" : p < 30 ? "y" : "g" : p <= 25 ? "r" : p < 50 ? "o" : "g"; };
-const RZKEY = { RB: [["r", "0–25%"], ["o", "25–50%"], ["g", "50%+"]], TE: [["r", "0–10%"], ["o", "10–20%"], ["y", "20–30%"], ["g", "30%+"]] };
+const rzColor = (pos, n, all) => { const p = n / all * 100; return pos === "TE" ? p <= 10 ? "r" : p < 25 ? "o" : "g" : p <= 25 ? "r" : p < 50 ? "o" : "g"; };
+const RZKEY = { RB: [["r", "0–25%"], ["o", "25–50%"], ["g", "50%+"]], TE: [["r", "0–10%"], ["o", "10–25%"], ["g", "25%+"]] };
 const rzKey = (ps, all) => `<div class="rk_">${ps.map((p, n) => `<div class="lg_">${ps.length > 1 ? `<b>${p}</b>` : ""}${RZKEY[p === "TE" ? "TE" : "RB"].map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}${n ? "" : `<span><i class="all"></i>${all}</span>`}</div>`).join("")}</div>`;
 function redZonePage(sub_, t_) {
   const back = sub_ !== "wr", team = D.nfl.teams[t_?.toUpperCase()] ? t_.toUpperCase() : "", teams = Object.entries(D.nfl.teams).sort((a, b) => a[1].localeCompare(b[1])), opt = (o, v) => o.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join(""), tail = team ? "-" + team.toLowerCase() : "";

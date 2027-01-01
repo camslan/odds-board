@@ -110,8 +110,8 @@ filtering by favorite, underdog or total.
 - Chances from the opponent's 20 or closer, regular season. Running backs: carries plus targets, out of all those to the team's running backs.
   Receivers and tight ends: targets, out of all those to the team's receivers and tight ends together. Fullbacks count as running backs.
 - One bar per team game: gray is everyone's chances at the position, the colored part is the player's. Running backs
-  and receivers: red up to 25% of that week's chances, orange up to 50%, green from 50%. Tight ends: red up to 10%, orange up to 20%, yellow up to
-  30%, green from 30%. A dash means the player did not play (no offensive snaps).
+  and receivers: red up to 25% of that week's chances, orange up to 50%, green from 50%. Tight ends: red up to 10%, orange up to 25%,
+  green from 25%. A dash means the player did not play (no offensive snaps).
 - Shares are out of the team's total over the games shown, including games the player missed. A traded player is charted per team, only for the weeks
   they were with it. Every chart in the report shares one scale.
 
