@@ -802,13 +802,13 @@ const POSL = { nfl: ["QB", "RB", "WR", "TE"], nba: ["PG", "SG", "SF", "PF", "C"]
 const WINS = { nfl: { s: "This season", " 8": "Last 8 games", " 4": "Last 4 games" }, nba: { s: "This season", " 15": "Last 15 games", " 5": "Last 5 games" } };
 const soft = lg => lg === "nba" ? 23 : 24, hard = lg => lg === "nba" ? 8 : 9, nTeams = lg => lg === "nba" ? 30 : 32;
 // [label, position, stat, what it is]; a stat is a column, or [top, bottom, scale, decimals] for a rate. The last flag marks stats where more is worse for the offense.
-const c_ = (t, st, tip, bad, box) => pos => [t, pos, st, tip, bad, box];      // box: shown only in the matchup box on player pages
+const c_ = (t, st, tip, bad) => pos => [t, pos, st, tip, bad];
 const FPX = [c_("FPTS", "fp", "Fantasy points allowed"), c_("xFPTS", "xfp", "Expected fantasy points: what an average player would score on the same chances")];
 const RECV = [c_("Targets", "tgt", "Targets"), c_("Rec", "rec", "Receptions"), c_("Rec Yds", "rec_yds", "Receiving yards"), c_("Rec TD", "rec_td", "Receiving touchdowns")];
 const DCOLS = {
   QB: [...FPX, c_("Pass Yds", "pass_yds", "Passing yards"), c_("Pass TD", "pass_td", "Passing touchdowns"), c_("Att", "pass_att", "Pass attempts"), c_("Cmp", "pass_cmp", "Completions"), c_("Yds/Att", ["pass_yds", "pass_att", 1, 1], "Yards per attempt"), c_("Exp Pass %", ["big_pass", "pass_att", 100, 1], "Explosive pass rate: completions of 20+ yards, out of all attempts"), c_("INT", "pass_int", "Interceptions thrown", 1), c_("Sacks", "sacks", "Sacks taken", 1), c_("Rush Yds", "rush_yds", "Quarterback rushing yards")],
-  RB: [...FPX, c_("Rush Yds", "rush_yds", "Rushing yards"), c_("Carries", "rush_att", "Carries"), c_("Yds/Car", ["rush_yds", "rush_att", 1, 1], "Yards per carry"), c_("Exp Rush %", ["big_rush", "rush_att", 100, 1], "Explosive rush rate: runs of 10+ yards, out of all carries"), c_("Rush TD", "rush_td", "Rushing touchdowns"), c_("Targets", "tgt", "Targets", 0, true), ...RECV.slice(1, 3), c_("xTD", "xtd", "Expected touchdowns, from where the chances came"), c_("RZ Opps", "rz", "Red-zone carries and targets, from the 20 or closer")],
-  WR: [...FPX, ...RECV, c_("xTD", "xtd", "Expected touchdowns, from where the chances came"), c_("RZ Tgt", "rz", "Red-zone chances, from the 20 or closer"), c_("Yds/Tgt", ["rec_yds", "tgt", 1, 1], "Yards per target"), c_("Exp Pass %", ["big_rec", "tgt", 100, 1], "Explosive pass rate: catches of 20+ yards, out of all targets"), c_("Catch %", ["rec", "tgt", 100, 0], "Share of targets caught", 0, true)]
+  RB: [...FPX, c_("Rush Yds", "rush_yds", "Rushing yards"), c_("Carries", "rush_att", "Carries"), c_("Yds/Car", ["rush_yds", "rush_att", 1, 1], "Yards per carry"), c_("Exp Rush %", ["big_rush", "rush_att", 100, 1], "Explosive rush rate: runs of 10+ yards, out of all carries"), c_("Rush TD", "rush_td", "Rushing touchdowns"), ...RECV.slice(1, 3), c_("xTD", "xtd", "Expected touchdowns, from where the chances came"), c_("RZ Opps", "rz", "Red-zone carries and targets, from the 20 or closer")],
+  WR: [...FPX, ...RECV, c_("xTD", "xtd", "Expected touchdowns, from where the chances came"), c_("RZ Tgt", "rz", "Red-zone chances, from the 20 or closer"), c_("Yds/Tgt", ["rec_yds", "tgt", 1, 1], "Yards per target"), c_("Exp Pass %", ["big_rec", "tgt", 100, 1], "Explosive pass rate: catches of 20+ yards, out of all targets")]
 };
 DCOLS.TE = DCOLS.WR;
 const NBAC = [c_("PTS", "pts", "Points"), c_("REB", "reb", "Rebounds"), c_("AST", "ast", "Assists"), c_("3PM", "fg3", "Threes made"), c_("PRA", "pra", "Points, rebounds and assists"), c_("STL", "stl", "Steals"), c_("BLK", "blk", "Blocks"), c_("TOV", "tov", "Turnovers"), c_("FPTS", "fp", "DraftKings fantasy points")];
@@ -880,7 +880,7 @@ function shotDetail(pos, t) {
 }
 function defensePage(lg, sub_, view) {
   const nba = lg === "nba", list = POSL[lg], up = sub_?.toUpperCase(), pos = list.includes(up) ? up : nba ? "ALL" : "", shots = nba && D.nba.shots && (view === "areas" || view === "types") ? view : "";
-  const cols = shots ? ["all", ...(shots === "areas" ? AREAL : TYPEL)].map(c => [SHOT[c][0], pos, c, SHOT[c][1]]) : pos ? DCOLS[pos].map(f => f(pos)).filter(c => !c[5] && (!(nba && V.beat) || D.nba.beat[pos][c[2]])) : OVER, id = lg + pos + shots;
+  const cols = shots ? ["all", ...(shots === "areas" ? AREAL : TYPEL)].map(c => [SHOT[c][0], pos, c, SHOT[c][1]]) : pos ? DCOLS[pos].map(f => f(pos)).filter(c => !(nba && V.beat) || D.nba.beat[pos][c[2]]) : OVER, id = lg + pos + shots;
   if (V.pos !== id) { if (!V.pos?.startsWith(lg)) V.open = ""; V.pos = id; V.sort = 0; V.desc = true; } if (V.sort >= cols.length) V.sort = 0;
   if (!Object.keys(WINS[lg]).some(k => k.trim() === String(V.w).trim())) V.w = "s";
   const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k.trim() === String(v).trim() ? " selected" : ""}>${t}</option>`).join(""), link = (p, v) => `#${lg}-defense${p || v ? "-" + (p || "all").toLowerCase() : ""}${v ? "-" + v : ""}`, cur = x => x ? ' aria-current="page"' : "";
