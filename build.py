@@ -507,7 +507,7 @@ def load_nba_rosters():
 NBA_FILES = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_player_boxscores/player_box_{}.parquet"
 NBA_PBP = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_pbp/play_by_play_{}.parquet"
 NBA_SRC = dict(min="minutes", pts="points", reb="rebounds", ast="assists", fg3="three_point_field_goals_made", fg3a="three_point_field_goals_attempted",
-               fga="field_goals_attempted", fta="free_throws_attempted", stl="steals", blk="blocks", tov="turnovers", st="starter")
+               fga="field_goals_attempted", fta="free_throws_attempted", stl="steals", blk="blocks", tov="turnovers", st="starter", fgm="field_goals_made")
 NBA_TEAMS = range(1, 31)      # leaves out All-Star teams
 
 
@@ -1198,7 +1198,7 @@ def build(odds_only=False, auto=False):
     with ThreadPoolExecutor(5) as ex:
         f_nfl = ex.submit(cached, "nfl_dvp5", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
-        f_nbas = ex.submit(cached, "nba_dvp3", 1e9 if odds_only else 3 if auto else 0, build_nba)
+        f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
         f_nbai = ex.submit(cached, "nba_injuries", 0, nba_injuries)
         games, nxt, days = load_schedule(); attach_weather(games)
