@@ -105,6 +105,10 @@ filtering by favorite, underdog or total.
   from the Red Zone report (quarterbacks: share of the team's red-zone carries in games played) and what the defense allows to that position.
 - Areas are left out under 50 passes, 25 carries, 15 targets or 15 quarterback runs.
 
+- **Compare Players** puts up to three players' weekly chances on one line chart (running backs: carries plus targets; others: targets). The address
+  holds the players, so it can be shared. A solid line joins weeks played in a row and a dotted one crosses missed weeks. Under the chart, × is a game
+  the player missed and a dash is a bye.
+
 ## On/Off Court (NBA)
 
 - `nba_on_off` in `build.py` follows the starters and every substitution through ESPN's play by play to know the five on the court at each moment.

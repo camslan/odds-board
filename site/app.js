@@ -310,7 +310,7 @@ function newsTick() {
   if (++nwait >= NEWS_SECONDS && !$(".nc").hidden) newsShow(1);
 }
 for (const m of [still, narrow]) m.addEventListener("change", () => newsShow());
-let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; newsShow(); } });      // a phone's address bar sliding away only changes the height
+let wide = innerWidth; addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; newsShow(); if (location.hash.startsWith("#nfl-redzone-compare")) redraw(); } });      // a phone's address bar sliding away only changes the height
  document.fonts?.ready.then(() => newsShow()); setInterval(newsTick, 1e3);
 function gameNews(g) {
   const xs = news(g.lg).filter(n => n.gid === g.id || !n.gid && n.kind !== "news" && n.p.some(p => [g.away.ab, g.home.ab].includes(D[g.lg].players[p]?.t)));
@@ -735,9 +735,55 @@ const rzSum = x => `<b>${Math.round(x.share)}%</b> ${x.n} of ${x.all}, ${x.in10}
 const rzColor = (pos, n, all) => { const p = n / all * 100; return pos === "TE" ? p <= 10 ? "r" : p < 25 ? "o" : "g" : p <= 25 ? "r" : p < 50 ? "o" : "g"; };
 const RZKEY = { RB: [["r", "0–25%"], ["o", "25–50%"], ["g", "50%+"]], TE: [["r", "0–10%"], ["o", "10–25%"], ["g", "25%+"]] };
 const rzKey = (ps, all) => `<div class="rk_">${ps.map((p, n) => `<div class="lg_">${ps.length > 1 ? `<b>${p}</b>` : ""}${RZKEY[p === "TE" ? "TE" : "RB"].map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}${n ? "" : `<span><i class="all"></i>${all}</span>`}</div>`).join("")}</div>`;
+const norm_ = s => s.normalize("NFD").replace(/[^a-z ]/gi, "").toLowerCase().trim();
+const rzPills = (on, tail = "") => `<nav class="pills scroll" aria-label="Report">${[["rb", "RB", "#nfl-redzone-rb" + tail], ["wr", "WR and TE", "#nfl-redzone-wr" + tail], ["compare", "Compare Players", cmpHash(RZ.cmp)]].map(([k, t, h]) => `<a href="${h}"${k === on ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+/* Compare up to three players, each keeping one color and marker until removed. The address holds them, so a comparison can be shared. */
+RZ.cmp = ["", "", ""]; RZ.q = "";
+const cmpHash = c => "#nfl-redzone-compare" + (c.some(Boolean) ? "-" + c.map(i => i || "x").join("-") : ""), CMP = ["#3987e5", "#c98500", "#d55181"];
+const mark = (k, x, y, r = 5) => k === 0 ? `<circle cx="${x}" cy="${y}" r="${r}"/>` : k === 1 ? `<rect x="${x - r * .9}" y="${y - r * .9}" width="${r * 1.8}" height="${r * 1.8}"/>` : `<path d="M${x} ${y - r * 1.15}L${x + r * 1.1} ${y + r * .8}H${x - r * 1.1}Z"/>`;
+const swatch = k => `<svg class="mk" viewBox="0 0 14 14" fill="${CMP[k]}" aria-hidden="true">${mark(k, 7, 7)}</svg>`;
+let rzWeeks_;      // team -> the weeks it has played
+function cmpWeeks(pid) {       // one entry per league week so far: played (with the player's chances), out, or bye
+  const gs = D.nfl.games, pl = D.nfl.players[pid], back = pl.p === "RB"; if (rzWeeks_?.d !== D) { rzWeeks_ = { d: D, t: {} }; for (const [gi, t] of D.nfl.dvp.USE.rows) (rzWeeks_.t[t] ??= new Map()).set(gs[gi][1], gi); }
+  const at = {}, by = {}; for (const r of pl.g) { const g = gs[r[0]]; if (g[0] === D.nfl.season && g[2] === "REG" && rzWeeks_.t[r[1]]?.has(g[1])) at[g[1]] = r[1]; }
+  for (const [i, , gi, car, tgt, rtd, ctd, c10, t10] of D.nfl.dvp.RZ) if (i === pid) by[gs[gi][1]] = { n: back ? car + tgt : tgt, td: back ? rtd + ctd : ctd, in10: back ? c10 + t10 : t10 };
+  const wks = Object.keys(at).map(Number), out = {}, end = Math.max(...Object.values(rzWeeks_.t).flatMap(m => [...m.keys()]));
+  for (let w = 1; w <= end; w++) {
+    const before = wks.filter(x => x <= w).pop(), t = at[w] || (before && wks.some(x => x > w) ? at[before] : before ? pl.t : wks.length ? at[wks[0]] : pl.t), m = rzWeeks_.t[t];      // missed weeks count for the team the player was with
+    if (at[w]) out[w] = { s: "on", t, gi: m.get(w), n: 0, td: 0, in10: 0, ...by[w] }; else if (m?.has(w)) out[w] = { s: "out", t, gi: m.get(w) }; else if (m && w < Math.max(...m.keys())) out[w] = { s: "bye", t };
+  }
+  return out;
+}
+function cmpChart(sel, W) {
+  const P = D.nfl.players, data = sel.map(([pid, k]) => ({ pid, k, w: cmpWeeks(pid) })), last = Math.max(...data.flatMap(x => Object.keys(x.w).map(Number))), from = RZ.w === "s" ? 1 : Math.max(1, last - RZ.w + 1), wks = Array.from({ length: last - from + 1 }, (_, i) => from + i);
+  const max = Math.max(4, ...data.flatMap(x => wks.map(w => x.w[w]?.n || 0))), step = max > 10 ? 5 : max > 5 ? 2 : 1, H = 230, L = 30, top = 12, cw = (W - L) / wks.length, X = i => L + cw * (i + .5), Y = v => H - v / max * (H - top), nm = pid => surname(P[pid].n), rows = data.filter(x => wks.some(w => x.w[w]?.s !== "on" && x.w[w])), RH = 20, y0 = H + 24, pl_ = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
+  const dx = k => data.length > 1 ? (data.findIndex(x => x.k === k) - (data.length - 1) / 2) * Math.min(5, cw * .2) : 0;      // side by side, so equal values do not hide each other
+  const line = x => { const p = wks.map((w, i) => x.w[w]?.s === "on" ? [X(i) + dx(x.k), Y(x.w[w].n), i] : null).filter(Boolean); let d = "", gap = ""; p.forEach((a, j) => { const b = p[j - 1]; if (b && a[2] - b[2] === 1) d += `L${a[0]} ${a[1]}`; else { d += `M${a[0]} ${a[1]}`; if (b) gap += `M${b[0]} ${b[1]}L${a[0]} ${a[1]}`; } });
+    return `<g style="color:${CMP[x.k]}"><path d="${gap}" class="gp"/><path d="${d}" class="ln"/><g fill="${CMP[x.k]}" class="mks">${p.map(a => mark(x.k, a[0], a[1], cw < 26 ? 4 : 5)).join("")}</g></g>`; };
+  const tip = w => [`Week ${w}`, ...data.map(x => { const v = x.w[w]; if (!v) return `${nm(x.pid)}: not played yet`; const g = v.gi == null ? null : D.nfl.games[v.gi], home = g && g[7] === v.t, op = g ? ` (${home ? "vs" : "at"} ${home ? g[6] : g[7]})` : ""; return `${nm(x.pid)}${op}: ${v.s === "bye" ? "bye" : v.s === "out" ? "did not play" : v.n + (v.n ? `, ${v.in10} inside the 10${v.td ? ", " + pl_(v.td, "TD") : ""}` : "")}`; })].join("|");
+  const hh = y0 + rows.length * RH + (rows.length ? 6 : 0);
+  return `<div class="cmp" style="height:${hh}px"><svg viewBox="0 0 ${W} ${hh}" width="${W}" height="${hh}" aria-hidden="true">${Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step).map(v => `<path d="M${L - 6} ${Y(v)}H${W}" class="${v ? "gr" : "bs"}"/><text x="${L - 10}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}${wks.map((w, i) => `<text x="${X(i)}" y="${H + 17}" text-anchor="middle" class="wk">${w}</text>`).join("")}<text x="0" y="${H + 17}" class="wk">Wk</text>${data.map(line).join("")}
+  ${rows.map((x, r) => { const y = y0 + RH * r + 12; return `<g fill="${CMP[x.k]}">${mark(x.k, 8, y - 1, 4.5)}</g>` + wks.map((w, i) => { const s = x.w[w]?.s, c = X(i); return s === "out" ? `<path d="M${c - 4} ${y - 5}l8 8m0 -8l-8 8" stroke="${CMP[x.k]}" stroke-width="2.2" class="x"/>` : s === "bye" ? `<path d="M${c - 4} ${y - 1}h8" stroke="#8a8a8a" stroke-width="2" class="by"/>` : ""; }).join(""); }).join("")}</svg>
+  <div class="cols" style="left:${L}px">${wks.map(w => `<button data-rt="${esc(tip(w))}" aria-label="${esc(tip(w).replaceAll("|", ". "))}"><u></u></button>`).join("")}</div></div>${rows.length ? `<div class="lg_ cmpk">${rows.some(x => wks.some(w => x.w[w]?.s === "out")) ? `<span><svg viewBox="0 0 12 12"><path d="M2 2l8 8m0-8l-8 8" stroke="#ddd" stroke-width="2.2"/></svg>Did Not Play</span>` : ""}${rows.some(x => wks.some(w => x.w[w]?.s === "bye")) ? `<span><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="#8a8a8a" stroke-width="2"/></svg>Bye Week</span>` : ""}</div>` : ""}`;
+}
+function comparePage(ids) {
+  const P = D.nfl.players, can = i => P[i] && P[i].p !== "QB"; if (ids.length) RZ.cmp = [0, 1, 2].map(k => can(ids[k]) && ids.indexOf(ids[k]) === k ? ids[k] : ""); else RZ.cmp = ["", "", ""];
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp">${rzPills("compare")}<div id="rzadd"></div><div id="rz"></div></div></div>`;
+  const total = {}; for (const [i, , , car, tgt] of D.nfl.dvp.RZ) total[i] = (total[i] || 0) + (P[i].p === "RB" ? car : 0) + tgt;
+  redraw = () => {
+    const sel = RZ.cmp.map((i, k) => [i, k]).filter(x => x[0]), add = $("#rzadd"), key = norm_(RZ.q), had = document.activeElement?.id === "rz-q";
+    add.innerHTML = sel.length < 3 ? `<input id="rz-q" type="search" placeholder="${sel.length ? "Add another player" : "Add a player"}" aria-label="Add a player to compare" autocomplete="off" value="${esc(RZ.q)}"><div id="rz-hits"></div>` : "";
+    if (sel.length < 3) { const list = Object.keys(total).filter(i => can(i) && !RZ.cmp.includes(i) && (key ? norm_(P[i].n).includes(key) : !sel.length)).sort((a, b) => total[b] - total[a]).slice(0, 6); $("#rz-hits").innerHTML = key && !list.length ? `<p class="lede">No running back, receiver or tight end with a red-zone chance matches that.</p>` : list.map(i => `<button data-cmp="${i}">${head(i, 32)}<span>${esc(P[i].n)}</span><small>${P[i].t} ${P[i].p}</small></button>`).join(""); if (had) { const q = $("#rz-q"); q.focus(); q.setSelectionRange(RZ.q.length, RZ.q.length); } }
+    if (!sel.length) { $("#rz").innerHTML = ""; return; }
+    const W = Math.floor($("#rz").clientWidth), chart = cmpChart(sel, W), last = Math.max(...sel.flatMap(([i]) => Object.keys(cmpWeeks(i)).map(Number)));
+    const sum = i => { const w = Object.entries(cmpWeeks(i)).filter(([w, x]) => x.s === "on" && (RZ.w === "s" || w > last - RZ.w)).map(x => x[1]), n = w.reduce((a, x) => a + x.n, 0); return `${n} in ${w.length} ${w.length === 1 ? "game" : "games"}${w.length ? `, ${(n / w.length).toFixed(1)} a game` : ""}`; };
+    $("#rz").innerHTML = `<div class="cmpl">${sel.map(([i, k]) => `<div>${swatch(k)}<p><a href="#player-${i}-td">${esc(P[i].n)}</a> <small>${P[i].t} ${P[i].p}</small><small class="s">${sum(i)}</small></p><button data-cmpx="${k}" aria-label="Remove ${esc(P[i].n)}">×</button></div>`).join("")}</div><div class="ctl rw_" role="group" aria-label="Weeks shown">${rzWin()}</div><p class="lede">${sel.every(([i]) => P[i].p === "RB") ? "Carries plus targets" : sel.every(([i]) => P[i].p !== "RB") ? "Targets" : "Carries plus targets for running backs, targets for the others,"} from the 20-yard line or closer.</p>${chart}`;
+  };
+  redraw();
+}
 function redZonePage(sub_, t_) {
   const back = sub_ !== "wr", team = D.nfl.teams[t_?.toUpperCase()] ? t_.toUpperCase() : "", teams = Object.entries(D.nfl.teams).sort((a, b) => a[1].localeCompare(b[1])), opt = (o, v) => o.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join(""), tail = team ? "-" + team.toLowerCase() : "";
-  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp"><nav class="pills scroll" aria-label="Position"><a href="#nfl-redzone-rb${tail}"${back ? ' aria-current="page"' : ""}>Running Backs</a><a href="#nfl-redzone-wr${tail}"${back ? "" : ' aria-current="page"'}>WR and TE</a></nav>
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp">${rzPills(back ? "rb" : "wr", tail)}
   <div class="ctl rzctl"><select id="rz-team" aria-label="Team">${opt([["", "All Teams"], ...teams], team)}</select><select id="rz-sort" aria-label="Sort by">${opt([["n", "Opportunities"], ["share", "Share"], ["in10", "Inside the 10"], ["td", "Touchdowns"]], RZ.sort)}</select></div><div id="rz"></div></div></div>`;
   redraw = () => {
     const xs = redZone(back ? "RB" : "WR", team, RZ.w).sort((a, b) => b[RZ.sort] - a[RZ.sort] || b.n - a.n), max = rzTop(xs);
@@ -995,7 +1041,7 @@ function route() {
   const h = location.hash.slice(1), a = h.split("-"); let lg; redraw = () => {};
   if (a[0] === "game") { lg = G[a[1]]?.lg; gamePage(a[1]); }
   else if (a[0] === "player") { const m = h.match(/^player-(\d+(?:-\d+)?)-?([a-z].*)?$/); const pid = m?.[1]; lg = person(pid) ? lgOf(pid) : "nfl"; playerPage(pid, m?.[2]); }
-  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "redzone" && lg === "nfl" && D.nfl.dvp.RZ ? redZonePage(a[2], a[3]) : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
+  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "redzone" && lg === "nfl" && D.nfl.dvp.RZ ? a[2] === "compare" ? comparePage(a.slice(3)) : redZonePage(a[2], a[3]) : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
   $("#leagues").innerHTML = D.leagues.map(([k, n]) => { const c = count(k, today()); return `<a href="#${k}"${k === lg ? ' aria-current="page"' : ""}>${n}${c ? `<small>${c}<span class="vh"> games today</span></small>` : ""}</a>`; }).join("");
   const old = (Date.now() - new Date(D.built)) / 36e5;
   $("#stamp").innerHTML = `Odds as of ${new Date(D.built).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${old > 6 ? ` <b>(${Math.round(old)} hours old, run the build again for current prices)</b>` : ""}. NFL stats through ${dayName(D.nfl.through, { month: "short", day: "numeric" })}, NBA through ${dayName(D.nba.through, { month: "short", day: "numeric" })}.`;
@@ -1025,6 +1071,8 @@ app.addEventListener("click", e => {
   else if ("oo" in d) { const m = { ...OO.m }; if (!d.oo) OO.m = {}; else { if (m[d.oo] === d.v) delete m[d.oo]; else m[d.oo] = d.v; OO.m = m; } OO.skip = []; ooDraw(); if (!e.detail && d.oo) $(`[data-oo="${d.oo}"][data-v="${d.v}"]`)?.focus({ preventScroll: true }); }
   else if ("ow" in d) { OO.w = d.ow === "s" ? "s" : +d.ow; ooDraw(); if (!e.detail) $(`[data-ow="${d.ow}"]`)?.focus({ preventScroll: true }); }
   else if (b.id === "ooall") { OO.all = !OO.all; ooDraw(); }
+  else if ("cmp" in d) { const c = [...RZ.cmp]; c[c.indexOf("")] = d.cmp; RZ.q = ""; location.hash = cmpHash(c); }
+  else if ("cmpx" in d) { const c = [...RZ.cmp]; c[d.cmpx] = ""; location.hash = cmpHash(c); }
   else if ("rw" in d) { RZ.w = d.rw; const z = $("#rzp"); if (z) z.outerHTML = redZoneTeam(z.dataset.p, D.nfl.players[z.dataset.p]); else redraw(); if (!e.detail) $(`[data-rw="${RZ.w}"]`)?.focus({ preventScroll: true }); }
   else if (b.id === "rzmore") { RZ.show += 12; redraw(); }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }
@@ -1050,6 +1098,7 @@ app.addEventListener("click", e => {
 const syncF = () => { for (const k in F) { const el = $("#f-" + k); if (el) el.value = F[k]; } };
 app.addEventListener("input", e => {
   const { id, value } = e.target;
+  if (id === "rz-q") { RZ.q = value; redraw(); return; }
   if (id === "b-q") { bq = value; redraw(); const q = $("#b-q"); q.focus(); q.setSelectionRange(bq.length, bq.length); }
   else if (id === "rz-team") location.hash = `nfl-redzone-${location.hash.includes("redzone-wr") ? "wr" : "rb"}${value ? "-" + value.toLowerCase() : ""}`;
   else if (id === "rz-sort") { RZ.sort = value; redraw(); }
