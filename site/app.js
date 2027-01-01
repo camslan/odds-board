@@ -231,7 +231,7 @@ function gameCard(g) {
   return `<a class="game" href="#game-${g.id}"><div class="gt"><div class="h${inplay ? " live" : ""}">${g.state === "pre" ? `<b style="color:var(--ink)">${clock(g)}</b>${g.tv ? " · " + esc(g.tv) : ""}` : esc(g.status)}</div><div class="h">Win</div><div class="h">Spread</div><div class="h">Total</div>${row("away", 0)}${row("home", 1)}</div>
   <div class="gf"><div>${g.note ? `<span>${esc(g.note)}</span>` : ""}${dk ? `<span>${dk}</span>` : ""}${wcard(g)}</div>${np ? `<b>${np} Player Props</b>` : ""}</div></a>`;
 }
-function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on === 1 ? ' aria-current="page"' : ""}>Player Props</a>${lg === "nba" && D.lineups ? `<a href="#nba-lineups"${on === 4 ? ' aria-current="page"' : ""}>Lineups</a>` : ""}${D[lg].dvp ? `<a href="#${lg}-defense"${on === 2 ? ' aria-current="page"' : ""}>Defense vs Position</a>` : ""}${lg === "nfl" && D.fan ? `<a href="#nfl-implied"${on === 3 ? ' aria-current="page"' : ""}>Implied Fantasy Points</a>` : ""}</div>` : ""; }
+function sub(lg, on) { return lg in CATS ? `<div class="sub"><a href="#${lg}"${on ? "" : ' aria-current="page"'}>Schedule</a><a href="#${lg}-props"${on === 1 ? ' aria-current="page"' : ""}>Player Props</a>${lg === "nfl" && D.nfl.dvp.RZ ? `<a href="#nfl-redzone"${on === 5 ? ' aria-current="page"' : ""}>Red Zone</a>` : ""}${lg === "nba" && D.lineups ? `<a href="#nba-lineups"${on === 4 ? ' aria-current="page"' : ""}>Lineups</a>` : ""}${D[lg].dvp ? `<a href="#${lg}-defense"${on === 2 ? ' aria-current="page"' : ""}>Defense vs Position</a>` : ""}${lg === "nfl" && D.fan ? `<a href="#nfl-implied"${on === 3 ? ' aria-current="page"' : ""}>Implied Fantasy Points</a>` : ""}</div>` : ""; }
 function schedule(lg) {
   const T = today(), days = D.days.filter(d => d >= T || count(lg, d)), gd = days.filter(d => count(lg, d)), up = gd.find(d => d >= T), weekly = lg === "nfl" || lg === "cfb";
   const day = pick[lg] && days.includes(pick[lg]) ? pick[lg] : count(lg, T) ? T : up;
@@ -655,6 +655,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${dr ? nba ? insight(pid, pl, stat, sp.opp, dr, ar) : insightNFL(pid, pl, stat, sp.opp, dr, ar) : ""}
   ${nba ? roleHTML(pid, stat, F.mates) : ""}
   ${p && p.r.length > 1 ? `<h2>Every Kalshi Line</h2><div class="scroll"><table class="splits"><thead><tr><th>Line</th><th>Price</th><th>Hit rate</th><th>Hits</th><th>Edge</th></tr></thead><tbody>${p.r.map(r => { const x = rate(rows, stat, r[0]); return `<tr><td><button data-k="${r[0]}" aria-pressed="${r[0] === k}">${r[0]}+</button></td><td>${money(r[3])}</td><td>${x == null ? "–" : Math.round(x) + "%"}<span class="pct"><i style="width:${x || 0}%"></i></span></td><td>${hitsOf(rows, stat, r[0])} of ${rows.length}</td><td>${edgeHTML(x != null && live(r[3]) ? x - r[3] : null)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}
+  ${nba ? "" : redZoneTeam(pid, pl)}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
   ${tm.length ? `<h2>With and Without Teammates</h2><p class="lede">${samplesFor(lg).all}, ${lineText(stat, k)}, games for ${esc(pl.t)} only.${nba ? "" : " Tap one to filter the chart and log."}</p><div class="scroll"><table class="splits"><thead><tr><th>Teammate</th><th>Hit rate</th><th>Hits</th><th>Average</th>${nba ? "<th>Min</th><th>Shots</th>" : ""}</tr></thead><tbody>${tm.map(([t, m]) => { const r = filtered(pid, stat, { ...F0(), w: "all", mates: m }); const [i] = Object.keys(m); return `<tr><td>${nba || m === F.mates ? esc(t) : `<button data-mt="${i}" data-w="${m[i]}">${esc(t)}</button>`}</td>${cells(r, stat, k)}${nba ? `<td>${n1(avg(r.map(q => q.min)))}</td><td>${n1(avg(r.map(q => q.fga)))}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>` : ""}
   <h2>Splits for ${lineText(stat, k)}</h2><p class="lede">${samplesFor(lg).all} unless noted${Object.keys(F.mates).length ? ", with your teammate filters applied" : ""}. Tap one to filter the chart and log.</p><div class="scroll"><table class="splits"><thead><tr><th>Split</th><th>Hit rate</th><th>Hits</th><th>Average</th></tr></thead><tbody>${split.map(([t, f], i) => `<tr><td><button data-split='${esc(JSON.stringify(f))}'>${t}</button></td>${cells(filtered(pid, stat, { ...F0(), w: "all", mates: F.mates, ...f }), stat, k)}</tr>`).join("")}</tbody></table></div>
@@ -664,6 +665,36 @@ function playerResults(pid, pl, stat, p, g, sp) {
 const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}</p><p><a href="#today" style="text-decoration:underline">Go to today’s Schedule</a></p></div>`; redraw = () => {}; };
 
 /* ------------------------------------------------ router + events */
+/* ------------------------------------------------ nfl red zone report */
+let RZ = { team: "", w: "s", sort: "n", desc: true, all: false };
+/* Each player's chances from the 20 or closer, out of everyone's at the position on that team: carries plus targets for backs, targets for receivers and tight ends together. */
+function redZone(pos, team, w) {
+  const back = pos === "RB", gs = D.nfl.games, out = {}, sum = {}, n = w === "s" ? 99 : +w, rows = D.nfl.dvp.RZ || [], keep = {};
+  for (const t of team ? [team] : Object.keys(D.nfl.teams)) keep[t] = new Set(gs.map((g, i) => i).filter(i => gs[i][0] === D.nfl.season && gs[i][2] === "REG" && (gs[i][6] === t || gs[i][7] === t)).slice(-n));
+  for (const [pid, t, gi, car, tgt, rtd, ctd, c10, t10] of rows) {
+    const p = D.nfl.players[pid]; if (!keep[t]?.has(gi) || (p.p === "RB") !== back || !(back || tgt)) continue;
+    const x = out[pid + t] ??= { pid, t, n: 0, car: 0, tgt: 0, td: 0, in10: 0 }, k = back ? car + tgt : tgt; x.n += k; x.car += car; x.tgt += tgt; x.td += back ? rtd + ctd : ctd; x.in10 += back ? c10 + t10 : t10; sum[t] = (sum[t] || 0) + k;
+  }
+  return Object.values(out).map(x => ({ ...x, all: sum[x.t], share: x.n / sum[x.t] * 100, g: D.nfl.players[x.pid].g.filter(r => r[1] === x.t && keep[x.t].has(r[0])).length })).sort((a, b) => b.n - a.n || b.share - a.share);
+}
+const rzCells = (x, back) => `<td>${Math.round(x.share)}%<span class="pct"><i style="width:${x.share}%"></i></span></td><td>${x.n} of ${x.all}</td>${back ? `<td>${x.car}</td><td>${x.tgt}</td>` : ""}<td>${x.in10}</td><td>${x.td}</td><td>${x.g}</td>`;
+const rzHeads = back => [["share", "Share"], ["n", back ? "Chances" : "Targets"], ...(back ? [["car", "Carries"], ["tgt", "Targets"]] : []), ["in10", "Inside 10"], ["td", "TD"], ["g", "Games"]];
+function redZonePage(sub_) {
+  const back = sub_ !== "wr", teams = Object.entries(D.nfl.teams).sort((a, b) => a[1].localeCompare(b[1])), opt = (o, v) => o.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp"><nav class="pills scroll" aria-label="Position"><a href="#nfl-redzone"${back ? ' aria-current="page"' : ""}>Running Backs</a><a href="#nfl-redzone-wr"${back ? "" : ' aria-current="page"'}>WR and TE</a></nav>
+  <div class="ctl scroll"><select id="rz-team" aria-label="Team">${opt([["", "All teams"], ...teams], RZ.team)}</select><select id="rz-w" aria-label="Games counted">${opt([["s", "This season"], ["8", "Last 8 games"], ["4", "Last 4 games"]], RZ.w)}</select></div><div id="rz"></div></div></div>`;
+  redraw = () => {
+    const key = !back && /car|tgt/.test(RZ.sort) ? "n" : RZ.sort, xs = redZone(back ? "RB" : "WR", RZ.team, RZ.w).sort((a, b) => (RZ.desc ? -1 : 1) * (a[key] - b[key]) || b.n - a.n), cap = 60, x0 = $("#rz .scroll")?.scrollLeft || 0;
+    $("#rz").innerHTML = `<p class="lede">${back ? "Carries plus targets from the 20 or closer, out of all those to the team’s running backs." : "Targets from the 20 or closer, out of all those to the team’s receivers and tight ends."}</p>${xs.length ? `<div class="scroll"><table class="splits rz"><thead><tr><th>Player</th>${rzHeads(back).map(([k, t]) => `<th aria-sort="${k === key ? RZ.desc ? "descending" : "ascending" : "none"}"><button data-rz="${k}">${t}${k === key ? RZ.desc ? " ↓" : " ↑" : ""}</button></th>`).join("")}</tr></thead><tbody>${(RZ.all ? xs : xs.slice(0, cap)).map(x => `<tr><td><a href="#player-${x.pid}-td">${esc(D.nfl.players[x.pid].n)}</a> <small>${x.t}${back ? "" : " " + D.nfl.players[x.pid].p}</small></td>${rzCells(x, back)}</tr>`).join("")}</tbody></table></div>${xs.length > cap ? `<button class="tog" id="rzall" style="margin-top:12px">${RZ.all ? "Show Fewer" : `Show All ${xs.length}`}</button>` : ""}` : `<p class="empty">No red-zone chances in those games.</p>`}`;
+    if ($("#rz .scroll")) $("#rz .scroll").scrollLeft = x0;
+  };
+  redraw();
+}
+function redZoneTeam(pid, pl) {      // the same table on a player's page, for that player's own team
+  if (pl.p === "QB" || !D.nfl.dvp.RZ) return ""; const back = pl.p === "RB", xs = redZone(pl.p, pl.t, "s"), top = xs.filter((x, i) => i < 6 || x.pid === pid); if (!xs.length) return "";
+  return `<h2>Red Zone Opportunities</h2><p class="lede">${back ? "Carries plus targets from the 20 or closer among" : "Targets from the 20 or closer among"} ${esc(pl.t)} ${back ? "running backs" : "receivers and tight ends"} this season. <a href="#nfl-redzone${back ? "" : "-wr"}">See all teams</a></p><div class="scroll"><table class="splits rz mu"><thead><tr><th>Player</th>${rzHeads(back).map(x => `<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${top.map(x => `<tr class="${x.pid === pid ? "hot" : ""}"><td>${x.pid === pid ? esc(pl.n) : `<a href="#player-${x.pid}-td">${esc(D.nfl.players[x.pid].n)}</a>`}${back ? "" : ` <small>${D.nfl.players[x.pid].p}</small>`}</td>${rzCells(x, back)}</tr>`).join("")}</tbody></table></div>`;
+}
+
 /* ------------------------------------------------ defense vs position */
 const POSN = { QB: "Quarterbacks", RB: "Running Backs", WR: "Wide Receivers", TE: "Tight Ends", ALL: "All Positions", PG: "Point Guards", SG: "Shooting Guards", SF: "Small Forwards", PF: "Power Forwards", C: "Centers" };
 const POSL = { nfl: ["QB", "RB", "WR", "TE"], nba: ["PG", "SG", "SF", "PF", "C"] };
@@ -827,8 +858,9 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
   const me = esc(surname(pl.n)), them = "the " + esc(opp.name), The = "The " + esc(opp.name), pos = POSN[pl.p].toLowerCase(), qb = pl.p === "QB", out = [], pc = x => Math.round(x) + "%", R = k => rk(k, "nfl"), use = D.nfl.dvp.USE;
   const noun = { pass_yds: "passing yards", pass_td: "passing touchdowns", pass_att: "pass attempts", pass_cmp: "completions", pass_int: "interceptions", rush_yds: "rushing yards", rush_att: "carries", rec_yds: "receiving yards", rec: "catches", td: "touchdowns" };
   const at = z => pl.u?.[z] || [0, 0], sum = Z => Object.keys(Z).reduce((a, z) => a + at(z)[0], 0), lim = (p, z, what) => { const v = dvpRank("nfl", p, z, opp.ab); return v ? `, where ${them} are ${limits(v[1], "nfl")} in the league at limiting ${what} (${v[0].toFixed(1)} a game)` : ""; };
+  const epa = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2), per = z => D.nfl.dvp.RUN?.[z]?.[opp.ab], perText = (v, unit) => `${v[0].toFixed(1)} yards${R(v[1])} and ${epa(v[2])} EPA${R(v[3])} a ${unit}`;
   const spots = (Z, least, verb, unit, what, there) => { const tot = sum(Z); if (!use || tot < least) return;
-    Object.keys(Z).sort((a, b) => at(b)[0] - at(a)[0]).filter((z, i) => !i || at(z)[0] / tot >= .2).slice(0, 2).forEach((z, i) => out.push(`${i ? "Another" : `${me} ${verb}`} ${pc(at(z)[0] / tot * 100)}${i ? " come" : " of " + unit} ${Z[z]}${lim("USE", z, what)}.${at(z)[0] >= 10 ? " " + there(...at(z)) : ""}`)); };
+    Object.keys(Z).sort((a, b) => at(b)[0] - at(a)[0]).filter((z, i) => !i || at(z)[0] / tot >= .2).slice(0, 2).forEach((z, i) => out.push(`${i ? "Another" : `${me} ${verb}`} ${pc(at(z)[0] / tot * 100)}${i ? " come" : " of " + unit} ${Z[z]}${what ? lim("USE", z, what) : per(z)?.[0] != null ? `, where ${them} allow ${perText(per(z), qb ? "run" : "carry")}` : ""}.${at(z)[0] >= 10 ? " " + there(...at(z)) : ""}`)); };
   const passes = () => spots(DEEP, 50, "throws", "passes", "passes there", (n, x) => `${me} completes ${pc(x / n * 100)} there.`);
   const reg = pl.g.filter(x => { const g = D.nfl.games[x[0]]; return g[0] === D.nfl.season && g[2] === "REG"; }), total = st => reg.reduce((a, x) => a + (x[D.nfl.cols.indexOf(st) + 2] || 0), 0), two = [["rush_yds", "rushing yards"], ["rec_yds", "receiving yards"]];
   if (stat === "rr_yds") {
@@ -838,17 +870,20 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
   } else out.push(`${The} ${stat === "pass_int" ? "force" : "allow"} ${dr[0].toFixed(1)} ${noun[stat]} a game ${stat === "pass_int" ? "from" : "to"} opposing ${pos}${R(dr[1])}${ar ? `. Adjusted for opponents faced, that is ${dnum(ar[0], stat)}${R(ar[1])}` : ""}.`);
   if (/^pass_(yds|att|cmp)$/.test(stat)) passes();
   else if (/^rec/.test(stat)) spots(DEEP, 15, "gets", "targets", "targets there", (n, x) => `${me} catches ${pc(x / n * 100)} there.`);
-  else if (/^rush|^rr/.test(stat)) spots(qb ? QBRUN : RUNS, qb ? 15 : 25, qb ? "gets" : "takes", qb ? "runs" : "carries", qb ? "them" : "carries there", (n, x) => `${me} averages ${(x / n).toFixed(1)} yards ${qb ? "on them" : "there"}.`);
+  else if (/^rush|^rr/.test(stat)) { const v = per(qb ? "qb" : "rb"); if (v?.[0] != null) out.push(`${The} allow ${perText(v, qb ? "run" : "carry")} to ${pos}.`); spots(qb ? QBRUN : RUNS, qb ? 15 : 25, qb ? "gets" : "takes", qb ? "runs" : "carries", "", (n, x) => `${me} averages ${(x / n).toFixed(1)} yards ${qb ? "on them" : "there"}.`); }
   else if (stat === "pass_td") { const t = total("pass_td"), z = at("rzpass")[1]; if (use && t >= 5) out.push(`${me} has thrown ${z} of ${t} touchdowns from the red zone${lim("USE", "rzpass", "red-zone passes")}.`); passes(); }
   else if (stat === "pass_int") { const n = total("pass_att"), x = total("pass_int"), lg = Object.values(D.nfl.defense[D.nfl.season].QB.pass_int).reduce((a, v) => a + v[0], 0) / Object.values(D.nfl.defense[D.nfl.season].QB.pass_att).reduce((a, v) => a + v[0], 0) * 100; if (n >= 50) out.push(`${me} is intercepted on ${(x / n * 100).toFixed(1)}% of passes. The league average is ${lg.toFixed(1)}%.`); passes(); }
-  else if (stat === "td" && use) {      // share of the team's red-zone chances in games played: carries for a quarterback, carries plus targets for everyone else
-    const I = z => use.cols.indexOf(z) + 2, T = {}; for (const x of use.rows) T[x[0] + x[1]] = x[I("rzrun")] + (qb ? 0 : x[I("rzpass")]);
-    const all = reg.reduce((a, x) => a + (T[x[0] + x[1]] || 0), 0), n = at("rzrun")[0] + (qb ? 0 : at("rzpass")[0]), made = at("rzrun")[1] + (qb ? 0 : at("rzpass")[1]);
-    if (reg.length >= 3 && all) out.push(!n ? `${me} has no red-zone ${qb ? "carries" : "carries or targets"} this season.` : `${me} gets ${pc(n / all * 100)} of the team’s red-zone ${qb ? "carries" : "carries and targets"} in games played, scoring ${made} ${made === 1 ? "touchdown" : "touchdowns"} on ${n} ${n === 1 ? "chance" : "chances"}.`);
+  else if (stat === "td" && use) {      // carries for a quarterback; for everyone else, their share of the position's chances, as in the Red Zone report
+    if (qb) {
+      const I = use.cols.indexOf("rzrun") + 2, T = {}; for (const x of use.rows) T[x[0] + x[1]] = x[I];
+      const all = reg.reduce((a, x) => a + (T[x[0] + x[1]] || 0), 0), [n, made] = at("rzrun");
+      if (reg.length >= 3 && all) out.push(!n ? `${me} has no red-zone carries this season.` : `${me} gets ${pc(n / all * 100)} of the team’s red-zone carries in games played, scoring ${made} ${made === 1 ? "touchdown" : "touchdowns"} on ${n} ${n === 1 ? "chance" : "chances"}.`);
+    } else { const z = redZone(pl.p, pl.t, "s"), x = z.find(x => x.pid === pid), kind = pl.p === "RB" ? "red-zone carries and targets among the team’s running backs" : "red-zone targets among the team’s receivers and tight ends";
+      if (z.length) out.push(!x ? `${me} has no ${kind.split(" among")[0].replace(" and ", " or ")} for this team this season.` : `${me} has ${pc(x.share)} of the ${kind} (${x.n} of ${x.all}), scoring ${x.td} ${x.td === 1 ? "touchdown" : "touchdowns"} on them.`); }
     const v = qb ? dvpRank("nfl", "USE", "rzrun", opp.ab) : dvpRank("nfl", pl.p, "rz", opp.ab);
     if (v) out.push(`${The} are ${limits(v[1], "nfl")} in the league at limiting red-zone ${qb ? "carries" : { RB: "carries and targets to running backs", WR: "chances for wide receivers", TE: "chances for tight ends" }[pl.p]} (${v[0].toFixed(1)} a game).`);
   }
-  const note = out.some(t => /downfield|scrimmage|of the line|the middle|off tackle|around the end|scrambles|designed|red-zone passes/.test(t)) ? "Chances by area are to all positions, adjusted for the offenses faced." : "";
+  const note = /^rush|^rr/.test(stat) ? out.some(t => /EPA/.test(t)) ? "Per-carry numbers are adjusted for the offenses faced." : "" : out.some(t => /downfield|scrimmage|of the line|the middle|off tackle|around the end|scrambles|designed|red-zone passes/.test(t)) ? "Chances by area are to all positions, adjusted for the offenses faced." : "";
   return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">${note} <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
 }
 /* a player's own shots beside what the opponent gives up there */
@@ -905,11 +940,11 @@ function route() {
   const h = location.hash.slice(1), a = h.split("-"); let lg; redraw = () => {};
   if (a[0] === "game") { lg = G[a[1]]?.lg; gamePage(a[1]); }
   else if (a[0] === "player") { const m = h.match(/^player-(\d+(?:-\d+)?)-?([a-z].*)?$/); const pid = m?.[1]; lg = person(pid) ? lgOf(pid) : "nfl"; playerPage(pid, m?.[2]); }
-  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
+  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "redzone" && lg === "nfl" && D.nfl.dvp.RZ ? redZonePage(a[2]) : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
   $("#leagues").innerHTML = D.leagues.map(([k, n]) => { const c = count(k, today()); return `<a href="#${k}"${k === lg ? ' aria-current="page"' : ""}>${n}${c ? `<small>${c}<span class="vh"> games today</span></small>` : ""}</a>`; }).join("");
   const old = (Date.now() - new Date(D.built)) / 36e5;
   $("#stamp").innerHTML = `Odds as of ${new Date(D.built).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${old > 6 ? ` <b>(${Math.round(old)} hours old, run the build again for current prices)</b>` : ""}. NFL stats through ${dayName(D.nfl.through, { month: "short", day: "numeric" })}, NBA through ${dayName(D.nba.through, { month: "short", day: "numeric" })}.`;
-  if (last !== h && last !== null && !(h.startsWith("player-") && last.startsWith(h.split("-").slice(0, 3).join("-"))) && !(a[1] === "props" && last.includes("-props")) && !(a[1] === "defense" && last.includes("-defense"))) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
+  if (last !== h && last !== null && !(h.startsWith("player-") && last.startsWith(h.split("-").slice(0, 3).join("-"))) && !(a[1] === "props" && last.includes("-props")) && !(a[1] === "defense" && last.includes("-defense")) && !(a[1] === "redzone" && last.includes("-redzone"))) { scrollTo(0, 0); app.focus({ preventScroll: true }); }
   last = h;
 }
 let lastScroll = 0; addEventListener("scroll", () => lastScroll = Date.now(), { passive: true }); const scrolling = () => Date.now() - lastScroll < 600;
@@ -932,6 +967,8 @@ app.addEventListener("click", e => {
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
     if (nbaStats) { V.sort = 0; rerender(); } saveV();
   }
+  else if ("rz" in d) { if (RZ.sort === d.rz) RZ.desc = !RZ.desc; else { RZ.sort = d.rz; RZ.desc = true; } redraw(); }
+  else if (b.id === "rzall") { RZ.all = !RZ.all; redraw(); }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }
   else if ("do" in d) { V.open = V.open === d.do ? "" : d.do; redraw(); $(`[data-do="${d.do}"]`)?.focus({ preventScroll: true }); }
   else if ("cat" in d) { gcat = d.cat; redraw(); }
@@ -956,6 +993,7 @@ const syncF = () => { for (const k in F) { const el = $("#f-" + k); if (el) el.v
 app.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "b-q") { bq = value; redraw(); const q = $("#b-q"); q.focus(); q.setSelectionRange(bq.length, bq.length); }
+  else if (id === "rz-team" || id === "rz-w") { RZ[id.slice(3)] = value; redraw(); }
   else if (id === "gray") { const s = $("#res")._stat; gray = { ...gray, [s]: e.target.checked }; store.set("gray", gray); redraw(); $("#gray")?.focus({ preventScroll: true }); }
   else if (id === "k") { if (value !== "" && +value >= 0) { K.k = Math.round(+value); redraw(); } }
   else if (id.startsWith("v-")) { V[id.slice(2)] = value.trim(); if (id === "v-att") V.sort = 0; saveV(); }

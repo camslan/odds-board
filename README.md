@@ -98,10 +98,18 @@ filtering by favorite, underdog or total.
   Defense ranks are attempts allowed there per game to all positions, adjusted for the offenses faced.
 - **Passing and receiving**: targeted passes by depth (behind the line, 0 to 9, 10 to 19, 20+ yards), the player's top one or two, with catch or
   completion rate. **Rushing**: up the middle (center and guards), off tackle, around the end; quarterbacks split into scrambles and designed runs.
+  Rushing props rate the defense on yards and EPA allowed per carry (to running backs, or to quarterbacks on their own pages), adjusted for the
+  offenses faced and weighted by carries. EPA is expected points added, so a negative number means the defense came out ahead.
 - **Passing touchdowns** add the share thrown from the red zone. **Interceptions** add the player's rate next to the league's; the rank there
-  runs 1 = fewest forced, 32 = most, so green still means the prop is easier to hit. **Anytime TD** uses the share of the team's
-  red-zone chances and what the defense allows to that position.
+  runs 1 = fewest forced, 32 = most, so green still means the prop is easier to hit. **Anytime TD** uses the player's share
+  from the Red Zone report (quarterbacks: share of the team's red-zone carries in games played) and what the defense allows to that position.
 - Areas are left out under 50 passes, 25 carries, 15 targets or 15 quarterback runs.
+
+## Red Zone report (NFL)
+
+- Chances from the opponent's 20 or closer, regular season. Running backs: carries plus targets, out of all those to the team's running backs.
+  Receivers and tight ends: targets, out of all those to the team's receivers and tight ends together. Fullbacks count as running backs.
+- Shares are out of the team's total over the games chosen, including games the player missed. A traded player has one row per team.
 
 ## Defense vs Position (NFL)
 

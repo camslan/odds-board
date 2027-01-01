@@ -369,7 +369,7 @@ def build_nfl():
     try: xp = nfl.load_ff_opportunity([season]).to_pandas()
     except Exception as e: log(f"! expected fantasy points: {e}"); xp = pd.DataFrame()
     try: pbp = nfl.load_pbp([season]).select(["game_id", "yardline_100", "two_point_attempt", "play_type_nfl", "rush_attempt", "pass_attempt", "sack", "rusher_player_id", "receiver_player_id",
-                                          "posteam", "passer_player_id", "air_yards", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards"]).to_pandas()
+                                          "posteam", "passer_player_id", "air_yards", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards", "epa"]).to_pandas()
     except Exception as e: log(f"! play by play: {e}"); pbp = pd.DataFrame()
     dvp = defense_vs_position(st, xp, pbp, sch, gi, season)
     if len(pbp):
@@ -438,6 +438,31 @@ def usage(pbp, sch, gi, season, players, dvp):
     every = pd.concat([passes[passes.w.isin(qb)], caught[~caught.w.isin(qb)], one(d, d.who, "yd"), one(q, q.who, "yd"), one(rc, rc.who, "rush_touchdown")])
     for (w, z), x in every.groupby(["w", "z"]).r:
         if w in players: players[w].setdefault("u", {})[z] = [int(len(x)), int(x.sum())]
+    # How well each defense holds up per carry: {kind: {team: [yards, rank, EPA, rank, carries]}}. 1 = allows least. Running backs only, or quarterbacks only.
+    back = c[c.who.isin({k for k, v in players.items() if v["p"] == "RB"})]; foe = {(g.game_id, x): y for g in reg.itertuples() for x, y in ((g.away_team, g.home_team), (g.home_team, g.away_team))}
+    kinds = dict(rb=back, **{z: d[d.who.isin(set(back.who)) & (d.z == z)] for z in ("inside", "tackle", "end")}, qb=q, **{z: q[q.z == z] for z in ("scramble", "design")})
+    dvp["RUN"] = {k: per_carry(x, foe) for k, x in kinds.items()}
+    # Red-zone chances by player and game: [player, team, game, carries, targets, rushing TDs, receiving TDs, carries inside the 10, targets inside the 10]
+    far = p[(p.pass_attempt == 1) & (p.sack != 1) & (p.qb_spike != 1) & p.receiver_player_id.notna() & (p.yardline_100 <= 20)]
+    rz = pd.concat([pd.DataFrame(dict(w=rc.who, tm=rc.posteam, g=rc.game_id, a=1, b=0, c=(rc.rush_touchdown == 1) * 1, d=0, e=(rc.yardline_100 <= 10) * 1, f=0)),
+                    pd.DataFrame(dict(w=sid(far.receiver_player_id), tm=far.posteam, g=far.game_id, a=0, b=1, c=0, d=(far.pass_touchdown == 1) * 1, e=0, f=(far.yardline_100 <= 10) * 1))]).groupby(["w", "tm", "g"]).sum()
+    dvp["RZ"] = [[w, tm, gi[g], *map(int, v)] for (w, tm, g), v in zip(rz.index, rz.values) if w in players and players[w]["p"] != "QB"]
+
+
+def per_carry(x, foe):
+    """Yards and EPA allowed per carry, adjusted for the offenses faced: league + offense + defense, weighted by carries, with offenses pulled in by two games."""
+    import numpy as np
+    g = x.assign(ep=x.epa.fillna(0)).groupby(["game_id", "posteam"]).agg(n=("yd", "count"), yd=("yd", "sum"), ep=("ep", "sum")).reset_index()
+    de = [foe[k] for k in zip(g.game_id, g.posteam)]; T = sorted(set(foe.values())); at = {t: i for i, t in enumerate(T)}; o, e = np.array([at[t] for t in g.posteam]), np.array([at[t] for t in de])
+    w = g.n.values.astype(float); N = np.bincount(e, w, len(T)); out = {t: [] for t in T}
+    for col, dec in (("yd", 1), ("ep", 2)):
+        rate = g[col].values / w; mu = np.average(rate, weights=w); fo, fd = np.zeros(len(T)), np.zeros(len(T))
+        for _ in range(60):
+            fo = np.bincount(o, w * (rate - mu - fd[e]), len(T)) / (np.bincount(o, w, len(T)) + 2 * w.mean())
+            fd = np.bincount(e, w * (rate - mu - fo[o]), len(T)) / np.maximum(N, 1)
+        v = mu + fd; ok = N >= 15
+        for t, i in at.items(): out[t] += [round(float(v[i]), dec), int(1 + (v[ok] < v[i] - 1e-9).sum())] if ok[i] else [None, None]
+    return {t: v + [int(N[at[t]])] for t, v in out.items()}
 
 
 # ---------------------------------------------------------------- props
@@ -1082,7 +1107,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp4", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp5", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp2", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
