@@ -744,7 +744,7 @@ function court(cell, label) {
 function shotDetail(pos, t) {
   const rows = l => l.map(c => { const v = shotVal(pos, c, t), g = D.nba.shots[pos]?.[c]?.lg; if (!v) return ""; const k = shotRank(pos, c, t, V.w, 0), q = shotRank(pos, c, t, V.w, 2); return `<tr><td title="${esc(SHOT[c][1])}">${SHOT[c][0]}</td><td style="${k ? tint(k, "nba") : ""}">${v[0] == null ? "–" : v[0].toFixed(1) + "%"}<small>${k ?? "–"}</small></td><td>${v[1] == null ? "–" : v[1].toFixed(1) + "%"}</td><td>${g[0].toFixed(1)}%</td><td style="${q ? tint(q, "nba") : ""}">${v[2].toFixed(1)}<small>${q ?? "–"}</small></td><td>${v[3].toFixed(1)}</td><td>${g[1].toFixed(1)}</td></tr>`; }).join("");
   const T = (h, l) => `<div class="scroll"><table class="dt"><thead><tr><th>${h}</th><th>Adj. FG%</th><th>Actual</th><th>NBA</th><th>Adj. Att</th><th>Actual</th><th>NBA</th></tr></thead><tbody>${rows(l)}</tbody></table></div>`;
-  return `<div class="shots"><div>${court(a => { const v = shotVal(pos, a, t), k = shotRank(pos, a, t, V.w, 0); return { k, t: v && v[0] != null ? Math.round(v[0]) + "%" : "–", s: k ? "Rank " + k : "Few shots" }; }, D.nba.teams[t] + " shooting allowed by area")}<p class="lede">Adjusted FG% allowed by area. Green areas are where shots fall against them.</p></div>${T("Shot Area", ["all", ...AREAL])}</div>${T("Shot Type", TYPEL)}`;
+  return `<div class="shots"><div>${court(a => { const v = shotVal(pos, a, t), k = shotRank(pos, a, t, V.w, 0); return { k, t: v && v[0] != null ? Math.round(v[0]) + "%" : "–", s: k ? "Rank " + k : "Few shots" }; }, D.nba.teams[t] + " shooting allowed by area")}<p class="lede">Adjusted FG% allowed by area.</p></div>${T("Shot Area", ["all", ...AREAL])}</div>${T("Shot Type", TYPEL)}`;
 }
 function defensePage(lg, sub_, view) {
   const nba = lg === "nba", list = POSL[lg], up = sub_?.toUpperCase(), pos = list.includes(up) ? up : nba ? "ALL" : "", shots = nba && D.nba.shots && (view === "areas" || view === "types") ? view : "";
@@ -760,7 +760,7 @@ function defensePage(lg, sub_, view) {
   <div id="dv"></div></div></div>`;
   redraw = () => {
     for (const b of document.querySelectorAll("[data-dv]")) b.setAttribute("aria-pressed", { adj: V.adj && !(nba && !shots && V.beat), raw: !V.adj && !V.beat, beat: V.beat }[b.dataset.dv]);
-    const teams = Object.keys(D[lg].teams), m = V.adj ? "adj" : "raw", beat = nba && !shots && V.beat, si = V.att ? V.adj ? 2 : 3 : V.adj ? 0 : 1, N = nTeams(lg), w = String(V.w).trim();
+    const teams = Object.keys(D[lg].teams), m = V.adj ? "adj" : "raw", beat = nba && !shots && V.beat, si = V.att ? V.adj ? 2 : 3 : V.adj ? 0 : 1, w = String(V.w).trim();
     const get = (t, c) => { if (shots) { const v = shotVal(pos, c[2], t); return v && v[4] >= MINATT ? v[si] : null; } if (beat) { const v = D.nba.beat[pos][c[2]]?.[t]?.[w]; return v && v[1] >= 10 ? v[0] / v[1] * 100 : null; } return allowed(lg, c[1], c[2], t)?.[m] ?? null; };
     const show = (v, c) => shots ? V.att ? v.toFixed(1) : v.toFixed(1) + "%" : beat ? Math.round(v) + "%" : dnum(v, c[2]);
     const data = Object.fromEntries(teams.map(t => [t, cols.map(c => get(t, c))])), vals = cols.map((c, i) => teams.map(t => data[t][i]).filter(v => v != null));
@@ -772,7 +772,7 @@ function defensePage(lg, sub_, view) {
       : beat ? `How often ${who} beat their own season average against each defense. Counts players who average 15 or more minutes. Around ${Math.round(avg(vals[0]))}% is normal for ${cols[0][0]}, since a few big games lift averages. Blank means fewer than 10 games.`
       : V.adj ? `What each defense allows to ${who} ${per}, measured against what those offenses usually produce. It rates the defense, not its schedule or how many minutes the position played.` : `What each defense actually allows to ${who} per game, all players combined, with no adjustment.`;
     const x = $("#dv .scroll")?.scrollLeft || 0;
-    $("#dv").innerHTML = `<p class="lede">${text} The small number is the rank: ${N} (green) is the easiest matchup, 1 (red) the hardest. Tap a team for ${shots ? "its shot chart" : "its games"}.</p>
+    $("#dv").innerHTML = `<p class="lede">${text} Tap a team for ${shots ? "its shot chart" : "its games"}.</p>
     <div class="scroll"><table class="dt"><thead><tr>${th(-1, "Defense", "Sort by team")}<th>Next</th>${cols.map((c, i) => th(i, c[0], c[3])).join("")}</tr></thead><tbody>${order.map(t => {
       const T_ = Object.values(TEAMS).find(z => z.lg === lg && z.t.ab === t), nx = T_?.g.filter(g => g.state !== "post").sort((a, b) => a.utc < b.utc ? -1 : 1)[0], home = nx && nx.home.ab === t, open = V.open === t;
       const inside = () => shots ? shotDetail(pos, t) : `<p class="lede">${note(lg, pos || "RB", cols[Math.max(V.sort, 0)], t)} Actual totals below. Green means more than that offense usually gets${nba ? " for the minutes played" : ""}, red means less.</p>${dvpLog(lg, pos, cols, t)}`;
