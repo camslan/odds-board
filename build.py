@@ -52,11 +52,11 @@ def log(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
 # ---------------------------------------------------------------- http
-def fetch(url, tries=10):
+def fetch(url, tries=10, timeout=30):
     req = urllib.request.Request(url, headers={"Accept-Encoding": "gzip", "User-Agent": "odds-dashboard/1.0"})
     for i in range(tries):
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 b = r.read()
             return gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
         except urllib.error.HTTPError as e:
@@ -710,6 +710,91 @@ def nba_injuries():
     return out
 
 
+# ---------------------------------------------------------------- nba starting lineups
+def project_five(hist, avail, pos):
+    """Most likely starters. hist: the team's games this season, oldest first, as {player: (started, minutes)}; avail: who can play; pos: player -> 1 (PG) to 5 (C).
+    Recent games count most, and so do games missing the same starters as now. The five also has to look like the team's usual mix of positions.
+    On this season's games through Dec 30, 2026 it had 4.6 of 5 starters right on average, and all five in two of three games."""
+    from itertools import combinations
+    n = len(hist); started = [{p for p in g if g[p][0]} for g in hist]; regs = set().union(*started)
+    w = [.75 ** (n - 1 - k) * .3 ** (len(started[k] - avail) + sum(p not in g for p in avail & regs)) for k, g in enumerate(hist)]; W = sum(w) / n; score = {}
+    for p in avail:
+        q = [(x, g[p]) for x, g in zip(w, hist) if p in g]; t = sum(x for x, _ in q)
+        if t: score[p] = sum(x * v[0] for x, v in q) / (t + .02 * W) + .6 * sum(x * v[1] for x, v in q) / t / 48
+    top = sorted(score, key=lambda p: -score[p])[:8]
+    if len(top) < 5: return []
+    P = lambda p: pos.get(p, 3); last = [[P(p) for p in s] for s in started[-10:]]; size = sum(map(sum, last)) / len(last); big = sum(5 in x for x in last) * 2 >= len(last)
+    return list(max(combinations(top, 5), key=lambda z: sum(score[p] for p in z) - .04 * abs(sum(map(P, z)) - size) - (.1 if big and all(P(p) != 5 for p in z) else 0)))
+
+
+NBA_ABBR = {"SAS": "SA", "NOP": "NO", "NYK": "NY", "GSW": "GS", "UTA": "UTAH", "WAS": "WSH"}      # NBA.com -> ESPN
+
+def nba_fives(day, by):
+    """The NBA's own daily file: {team: ([ids, PG to C], confirmed)}. Starters are Expected during the day and Confirmed once teams hand them in."""
+    out = {}
+    try: games = json.loads(fetch(f"https://stats.nba.com/js/data/leaders/00_daily_lineups_{day.replace('-', '')}.json", tries=2, timeout=12) or "{}").get("games", [])
+    except ValueError: return out                                 # a day that is not posted yet sends you to a web page
+    except Exception as e: log(f"! nba.com lineups {day}: {e!r}"); return out
+    for g in games:
+        for t in (g["homeTeam"], g["awayTeam"]):
+            ab = NBA_ABBR.get(t["teamAbbreviation"], t["teamAbbreviation"]); five = {p["position"]: p for p in t.get("players", []) if p.get("position")}
+            ids = [by.get((pname(five[x]["playerName"]), ab)) if x in five else None for x in ("PG", "SG", "SF", "PF", "C")]
+            if all(ids): out[ab] = ids, int(all(p["lineupStatus"] == "Confirmed" for p in five.values()))
+            elif five: log(f"! nba.com lineup for {ab} not matched: {[p['playerName'] for p in five.values()]}")
+    return out
+
+
+def espn_fives(g):
+    """Backup for the official starters: ESPN's game rosters mark them shortly before tip-off."""
+    out = {}
+    for s in ("away", "home"):
+        try: five = [str(e["playerId"]) for e in get_json(f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/{g['id']}/competitions/{g['id']}/competitors/{g[s]['id']}/roster").get("entries", []) if e.get("starter")]
+        except Exception as e: log(f"! espn starters {g['id']}: {e!r}"); continue
+        if len(five) == 5: out[s] = five
+    return out
+
+
+def build_lineups(games, nba, hurt, logs, G, cols, season, slots):
+    """{game: {"away"/"home": {p: starters, c: confirmed, t: when this five was first seen, log: [[when, in, out], ...]}}} for games today and tomorrow.
+    Confirmed starters first, then the NBA's expected five, then our own projection, which also steps in when someone in the expected five has been ruled out."""
+    keep = CACHE / "nba_lineups.json"
+    try: old = json.loads(keep.read_text())
+    except Exception: old = {}
+    st, mn = cols.index("st") + 2, cols.index("min") + 2; now = dt.datetime.now(dt.timezone.utc); stamp = now.strftime("%Y-%m-%dT%H:%MZ"); out = {}
+    hist = {}
+    for pid, rows in logs.items():
+        for x in rows:
+            if G[x[0]][0] == season: hist.setdefault(x[1], {}).setdefault(x[0], {})[pid] = (x[st], x[mn])
+    pos = {k: {"PG": 1, "SG": 2, "SF": 3, "PF": 4, "C": 5}.get(v, 3) for k, v in slots.items()}
+    by, daily = {(pname(p["n"]), p["t"]): p["id"] for p in nba}, {}
+    for g in games:
+        tip = dt.datetime.fromisoformat(g["utc"].replace("Z", "+00:00")); mins = (tip - now).total_seconds() / 60
+        if g["lg"] != "nba" or not -900 < mins < 2160: continue
+        was = old.get(g["id"], {}); res = {}; day = tip.astimezone(ET).strftime("%Y-%m-%d")
+        if not all(was.get(s, {}).get("c") for s in ("away", "home")):
+            if day not in daily: daily[day] = nba_fives(day, by)
+            real = {s: daily[day][g[s]["ab"]] for s in ("away", "home") if g[s]["ab"] in daily[day]}
+            if mins < 45 and sum(c for _, c in real.values()) < 2: real |= {s: (sorted(v, key=lambda p: (pos.get(p, 3), p)), 1) for s, v in espn_fives(g).items() if not (s in real and real[s][1])}
+        for s in ("away", "home"):
+            o = was.get(s)
+            if o and o["c"]: res[s] = o; continue
+            gone = {p for p, i in hurt.items() if i[1] in ("Out", "Doubtful") and not (i[1] == "Out" and i[3] and i[3] <= day)}
+            if s in real and (real[s][1] or not gone & set(real[s][0])): five, conf = real[s]
+            elif g["state"] != "pre": five, conf = (o or {}).get("p", []), 0
+            else:
+                avail = {p["id"] for p in nba if p["tid"] == g[s]["id"]} - gone; h = hist.get(g[s]["ab"], {})
+                five, conf = project_five([h[k] for k in sorted(h)], avail, pos) if h else [], 0
+                five = sorted(five, key=lambda p: (pos.get(p, 3), p))
+            if len(five) != 5: continue
+            n = dict(p=five, c=conf, t=stamp, log=(o or {}).get("log", []))
+            if o and set(o["p"]) == set(five): n["t"] = o["t"]
+            elif o: n["log"] = [[stamp, [p for p in five if p not in o["p"]], [p for p in o["p"] if p not in five]]] + n["log"][:3]
+            res[s] = n
+        if res: out[g["id"]] = res
+    keep.write_text(json.dumps(out)); log(f"nba lineups: {len(out)} games, {sum(x['c'] for v in out.values() for x in v.values())} teams confirmed")
+    return out
+
+
 # ---------------------------------------------------------------- implied fantasy stats
 def sleeper_ids():
     """Sleeper player id -> [name, position, team, nflverse id without its 00-, ESPN id]. nflverse carries most ids; Sleeper's own list fills the gaps."""
@@ -1036,6 +1121,10 @@ def build(odds_only=False, auto=False):
     log(f"props: {len(props)} player lines")
     sprites = build_sprites(games, nfl, nba)
     used, logs, slots, shooters = {p["pid"] for p in props if p["lg"] == "nba"}, nbas.pop("logs"), nbas.pop("slots"), nbas.pop("shooters")
+    lineups = {}
+    if "nba" in active:
+        try: lineups = build_lineups(games, nba, hurt, logs, nbas["games"], nbas["cols"], nbas["season"], slots); used |= {p for v in lineups.values() for x in v.values() for p in x["p"]}
+        except Exception as e: log(f"! nba lineups: {e!r}")
     nbas["players"] = {p["id"]: dict(n=p["n"], p=slots.get(p["id"]) or {"G": "SG", "C": "C"}.get(p["p"][-1:], "SF"), s=shooters.get(p["id"]), t=p["t"], tid=p["tid"], no=p["no"], e=p["id"], inj=hurt.get(p["id"]), g=logs.get(p["id"], []))
                        for p in nba if p["id"] in used or any(nbas["games"][r[0]][0] == nbas["season"] for r in logs.get(p["id"], []))}
     news, now = {}, time.time(); keep = CACHE / "news.json"
@@ -1047,7 +1136,7 @@ def build(odds_only=False, auto=False):
         except Exception as e: log(f"! {lg} news: {e!r}")
     keep.write_text(json.dumps(state))
     data = dict(built=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), days=days, next=nxt, leagues=[[k, v["name"], v["path"], v["q"]] for k, v in LEAGUES.items()],
-                games=games, props=props, news=news, fan=fan, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
+                games=games, props=props, news=news, lineups=lineups, fan=fan, nfl=nfl, nba=nbas, sprites=sprites, cdn=CDN)
     tmp = SITE / "data.js.tmp"
     tmp.write_text("window.DATA=" + json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/") + ";\n"); tmp.replace(SITE / "data.js")
     log(f"wrote site/data.js ({(SITE / 'data.js').stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")

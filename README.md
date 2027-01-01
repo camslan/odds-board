@@ -63,6 +63,18 @@ filtering by favorite, underdog or total.
 - A quarterback counts as playing only with half the offensive snaps or more, so a game they left early counts as without them.
 - Nothing is applied automatically: the page has no source yet for who is ruled out in the NFL.
 
+## Starting lineups (NBA)
+
+- **Source**: NBA.com's daily lineup file. It lists each team's expected five during the day and marks them Confirmed once the team hands in its
+  starters, about 30 minutes before tip-off. ESPN's game rosters are the backup, and an open page checks those every minute from 40 minutes before tip.
+- **Our own projection** fills in for tomorrow's games, when NBA.com cannot be reached, or when ESPN has ruled out someone in the expected five.
+  It uses this season's box scores, today's rosters and the injury report. Recent games count most, and so do games the same starters missed.
+  The five also has to match the team's usual mix of positions.
+- Tested on 694 team games this season, using only earlier games and who played that night: 4.6 of 5 starters right on average, and all five in
+  two of three. Repeating the last lineup got 4.5 and 55%. Real projections will do a little worse, since who plays is not known ahead.
+- "Out" and "Doubtful" players are left out, unless ESPN expects them back by game day. Day-to-day players can be included and are marked DTD.
+- When a lineup changes, the page shows who came in and who dropped out for 24 hours.
+
 ## Role changes and team totals (NBA)
 
 - **Role Without** compares a player's averages in the games all of the teammates filtered out missed with his other games for
