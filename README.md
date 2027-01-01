@@ -134,6 +134,8 @@ filtering by favorite, underdog or total.
   nflverse's ff_opportunity model (what an average player would score on the same chances).
 - Each number is the total for everyone at that position on a team, per game. Fullbacks count as running backs.
 - RZ Opps / RZ Tgt: carries and targets from the 20-yard line or closer, from nflverse play by play.
+- **Explosive Pass % / Explosive Rush %**: passes of 20+ yards out of attempts (QB) or targets (WR, TE), and runs of 10+ yards out of carries (RB),
+  from nflverse play by play. Also in the Matchup table on player pages.
 - **Adjusted for Opponent**: each game = league average + offense strength + defense effect, solved for all 32 teams at once.
   A defense's adjusted figure is its average after taking out how strong the offenses it faced are. Offense strength is
   pulled toward average by two games' worth so early weeks do not overreact. Playoffs are not counted.

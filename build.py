@@ -369,7 +369,7 @@ def build_nfl():
     try: xp = nfl.load_ff_opportunity([season]).to_pandas()
     except Exception as e: log(f"! expected fantasy points: {e}"); xp = pd.DataFrame()
     try: pbp = nfl.load_pbp([season]).select(["game_id", "yardline_100", "two_point_attempt", "play_type_nfl", "rush_attempt", "pass_attempt", "sack", "rusher_player_id", "receiver_player_id",
-                                          "posteam", "passer_player_id", "air_yards", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards", "epa"]).to_pandas()
+                                          "posteam", "passer_player_id", "air_yards", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards", "passing_yards", "epa"]).to_pandas()
     except Exception as e: log(f"! play by play: {e}"); pbp = pd.DataFrame()
     dvp = defense_vs_position(st, xp, pbp, sch, gi, season)
     if len(pbp):
@@ -381,9 +381,9 @@ def build_nfl():
     return json.loads(json.dumps(dict(season=int(season), through=sch.gameday.max(), cols=LOG, games=G, players=players, defense=D, dvp=dvp, teams={k: teams.get(k, k) for k in sorted(set(sch[sch.season == season].home_team))}), default=lambda o: o.item()))
 
 
-DVP = dict(QB=["fp", "xfp", "pass_yds", "pass_td", "pass_att", "pass_cmp", "pass_int", "sacks", "rush_yds", "rush_att", "rush_td"],
-           RB=["fp", "xfp", "rush_yds", "rush_att", "rush_td", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd", "rz"],
-           WR=["fp", "xfp", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd", "rz"])
+DVP = dict(QB=["fp", "xfp", "pass_yds", "pass_td", "pass_att", "pass_cmp", "pass_int", "sacks", "rush_yds", "rush_att", "rush_td", "big_pass"],
+           RB=["fp", "xfp", "rush_yds", "rush_att", "rush_td", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd", "rz", "big_rush"],
+           WR=["fp", "xfp", "tgt", "rec", "rec_yds", "rec_td", "xrec", "xtd", "rz", "big_rec"])
 DVP["TE"] = DVP["WR"]
 
 def defense_vs_position(st, xp, pbp, sch, gi, season):
@@ -401,13 +401,17 @@ def defense_vs_position(st, xp, pbp, sch, gi, season):
         ids = pd.concat([z[z.rush_attempt == 1][["game_id", "rusher_player_id"]].set_axis(["game_id", "player_id"], axis=1), z[(z.pass_attempt == 1) & (z.sack != 1)][["game_id", "receiver_player_id"]].set_axis(["game_id", "player_id"], axis=1)]).dropna()
         st = st.merge(ids.groupby(["game_id", "player_id"]).size().rename("rz").reset_index(), on=["game_id", "player_id"], how="left")
         zready = set(pbp.game_id)
-    else: st["rz"], zready = 0.0, set()
+        # explosive plays: runs of 10+ yards and completed passes of 20+ yards
+        z = pbp[(pbp.two_point_attempt != 1) & (pbp.play_type_nfl != "PENALTY")]; run, far = z[(z.rush_attempt == 1) & (z.rushing_yards >= 10)], z[(z.complete_pass == 1) & (z.passing_yards >= 20)]
+        for k, x, who in (("big_rush", run, "rusher_player_id"), ("big_pass", far, "passer_player_id"), ("big_rec", far, "receiver_player_id")):
+            st = st.merge(x.dropna(subset=[who]).groupby(["game_id", who]).size().rename(k).rename_axis(["game_id", "player_id"]).reset_index(), on=["game_id", "player_id"], how="left")
+    else: st[["rz", "big_rush", "big_pass", "big_rec"]], zready = 0.0, set()
     reg = sch[(sch.season == season) & (sch.game_type == "REG") & sch.game_id.isin(set(st.game_id))]
     out = {}
     for pos, cols in DVP.items():
         t = st[st.pos == pos].groupby(["game_id", "team"])[cols].sum()
         t = t.reindex(pd.MultiIndex.from_tuples([(g.game_id, x) for g in reg.itertuples() for x in (g.away_team, g.home_team)], names=["game_id", "team"]), fill_value=0)
-        out[pos] = dict(cols=cols, rows=[[gi[g], tm] + [None if (c[0] == "x" and g not in ready) or (c == "rz" and g not in zready) else round(float(v), 2) for c, v in zip(cols, vals)] for (g, tm), vals in zip(t.index, t.values)])
+        out[pos] = dict(cols=cols, rows=[[gi[g], tm] + [None if (c[0] == "x" and g not in ready) or ((c == "rz" or c[:4] == "big_") and g not in zready) else round(float(v), 2) for c, v in zip(cols, vals)] for (g, tm), vals in zip(t.index, t.values)])
     return out
 
 
@@ -1196,7 +1200,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp5", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp6", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
