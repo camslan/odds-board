@@ -666,33 +666,48 @@ const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}<
 
 /* ------------------------------------------------ router + events */
 /* ------------------------------------------------ nfl red zone report */
-let RZ = { team: "", w: "s", sort: "n", desc: true, all: false };
-/* Each player's chances from the 20 or closer, out of everyone's at the position on that team: carries plus targets for backs, targets for receivers and tight ends together. */
-function redZone(pos, team, w) {
-  const back = pos === "RB", gs = D.nfl.games, out = {}, sum = {}, n = w === "s" ? 99 : +w, rows = D.nfl.dvp.RZ || [], keep = {};
-  for (const t of team ? [team] : Object.keys(D.nfl.teams)) keep[t] = new Set(gs.map((g, i) => i).filter(i => gs[i][0] === D.nfl.season && gs[i][2] === "REG" && (gs[i][6] === t || gs[i][7] === t)).slice(-n));
-  for (const [pid, t, gi, car, tgt, rtd, ctd, c10, t10] of rows) {
-    const p = D.nfl.players[pid]; if (!keep[t]?.has(gi) || (p.p === "RB") !== back || !(back || tgt)) continue;
-    const x = out[pid + t] ??= { pid, t, n: 0, car: 0, tgt: 0, td: 0, in10: 0 }, k = back ? car + tgt : tgt; x.n += k; x.car += car; x.tgt += tgt; x.td += back ? rtd + ctd : ctd; x.in10 += back ? c10 + t10 : t10; sum[t] = (sum[t] || 0) + k;
+const RZ = { w: "s", sort: "n", show: 12 }, RZW = { s: "This Season", 10: "Last 10", 5: "Last 5", 3: "Last 3" };
+/* Each player's chances from the 20 or closer, week by week, next to everyone's at the position on that team: carries plus targets for backs,
+   targets for receivers and tight ends together. Weeks are the team's games; someone who changed teams only gets the weeks they were with each. */
+function redZone(pos, team, w, pid_) {
+  const back = pos === "RB", gs = D.nfl.games, P = D.nfl.players, games = {}, all = {}, mine = {};
+  for (const [gi, t] of D.nfl.dvp.USE?.rows || []) if (!team || t === team) { (games[t] ??= []).push(gi); all[t + gi] = 0; }
+  for (const t in games) games[t].sort((a, b) => gs[a][1] - gs[b][1]);
+  const row = (pid, t) => mine[pid + " " + t] ??= { pid, t, by: {} };
+  if (pid_ && games[team]) row(pid_, team);
+  for (const [pid, t, gi, car, tgt, rtd, ctd, c10, t10] of D.nfl.dvp.RZ || []) {
+    if (!games[t] || (P[pid].p === "RB") !== back || !(back || tgt)) continue;
+    const n = back ? car + tgt : tgt; all[t + gi] += n; row(pid, t).by[gi] = { n, car, tgt, td: back ? rtd + ctd : ctd, in10: back ? c10 + t10 : t10 };
   }
-  return Object.values(out).map(x => ({ ...x, all: sum[x.t], share: x.n / sum[x.t] * 100, g: D.nfl.players[x.pid].g.filter(r => r[1] === x.t && keep[x.t].has(r[0])).length })).sort((a, b) => b.n - a.n || b.share - a.share);
+  return Object.values(mine).filter(x => !pid_ || x.pid === pid_).map(({ pid, t, by }) => {
+    const log = P[pid].g.filter(r => gs[r[0]][0] === D.nfl.season && gs[r[0]][2] === "REG"), here = new Set(log.filter(r => r[1] === t).map(r => r[0])), wk = g => gs[g][1], span = [...here].map(wk), moved = log.some(r => r[1] !== t);
+    const weeks = games[t].filter(g => !moved || (wk(g) >= Math.min(...span) && (t === P[pid].t || wk(g) <= Math.max(...span)))).slice(w === "s" ? 0 : -w).map(g => ({ gi: g, wk: wk(g), on: here.has(g), all: all[t + g], n: 0, car: 0, tgt: 0, td: 0, in10: 0, ...by[g] }));
+    const sum = k => weeks.reduce((a, x) => a + x[k], 0), n = sum("n"), tot = sum("all");
+    return { pid, t, weeks, n, all: tot, td: sum("td"), in10: sum("in10"), share: tot ? n / tot * 100 : 0 };
+  }).filter(x => pid_ || x.n).sort((a, b) => b.n - a.n || b.share - a.share);
 }
-const rzCells = (x, back) => `<td>${Math.round(x.share)}%<span class="pct"><i style="width:${x.share}%"></i></span></td><td>${x.n} of ${x.all}</td>${back ? `<td>${x.car}</td><td>${x.tgt}</td>` : ""}<td>${x.in10}</td><td>${x.td}</td><td>${x.g}</td>`;
-const rzHeads = back => [["share", "Share"], ["n", back ? "Chances" : "Targets"], ...(back ? [["car", "Carries"], ["tgt", "Targets"]] : []), ["in10", "Inside 10"], ["td", "TD"], ["g", "Games"]];
-function redZonePage(sub_) {
-  const back = sub_ !== "wr", teams = Object.entries(D.nfl.teams).sort((a, b) => a[1].localeCompare(b[1])), opt = (o, v) => o.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("");
-  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp"><nav class="pills scroll" aria-label="Position"><a href="#nfl-redzone"${back ? ' aria-current="page"' : ""}>Running Backs</a><a href="#nfl-redzone-wr"${back ? "" : ' aria-current="page"'}>WR and TE</a></nav>
-  <div class="ctl scroll"><select id="rz-team" aria-label="Team">${opt([["", "All teams"], ...teams], RZ.team)}</select><select id="rz-w" aria-label="Games counted">${opt([["s", "This season"], ["8", "Last 8 games"], ["4", "Last 4 games"]], RZ.w)}</select></div><div id="rz"></div></div></div>`;
+const rzTop = xs => Math.max(4, ...xs.flatMap(x => x.weeks.map(w => w.all)));
+function rzChart(x, max, big) {
+  const back = D.nfl.players[x.pid].p === "RB", step = max > 10 ? 5 : max > 5 ? 2 : 1, H = big ? 82 : 74, ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step), gs = D.nfl.games, pl_ = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
+  const tip = w => { const g = gs[w.gi], home = g[7] === x.t; return [w.on ? `${w.n} of ${w.all} (${w.all ? Math.round(w.n / w.all * 100) : 0}%)` : `Did not play, team had ${w.all}`, `Week ${w.wk}, ${home ? "vs" : "at"} ${home ? g[6] : g[7]}`, ...(w.n ? [[back ? pl_(w.car, "carry").replace("carrys", "carries") : "", pl_(w.tgt, "target"), `${w.in10} inside the 10`, w.td ? pl_(w.td, "TD") : ""].filter(Boolean).join(", ")] : [])].join("|"); };
+  return `<div class="chart rzc${big ? " tall" : ""}"><div class="ax" aria-hidden="true">${ticks.map(t => `<span style="bottom:${t / max * H}%"><b>${t}</b></span>`).join("")}</div><div class="plot">${x.weeks.map(w => `<button data-rt="${esc(tip(w))}" aria-label="${esc(tip(w).replaceAll("|", ", "))}"><u style="height:${w.all / max * H}%"></u><span class="of" style="bottom:${w.all / max * H}%"><b>${w.on ? w.n : "–"}</b>${w.all}</span><i style="height:${w.n / max * H}%"></i></button>`).join("")}</div><div class="xl" aria-hidden="true"><em>Wk</em>${x.weeks.map(w => `<span>${w.wk}</span>`).join("")}</div></div>`;
+}
+const rzWin = () => Object.entries(RZW).sort((a, b) => (b[0] === "s") - (a[0] === "s") || b[0] - a[0]).map(([k, t]) => `<button class="tog" data-rw="${k}" aria-pressed="${k === RZ.w}">${t}</button>`).join("");
+const rzSum = x => `<b>${Math.round(x.share)}%</b> ${x.n} of ${x.all}, ${x.in10} inside the 10, ${x.td} ${x.td === 1 ? "TD" : "TDs"}`;
+const rzKey = (me, all) => `<div class="lg_ rk_"><i></i>${me}<i class="g"></i>${all}</div>`;
+function redZonePage(sub_, t_) {
+  const back = sub_ !== "wr", team = D.nfl.teams[t_?.toUpperCase()] ? t_.toUpperCase() : "", teams = Object.entries(D.nfl.teams).sort((a, b) => a[1].localeCompare(b[1])), opt = (o, v) => o.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join(""), tail = team ? "-" + team.toLowerCase() : "";
+  app.innerHTML = `<div class="wrap"><div class="pagehead"><h1>NFL Red Zone</h1>${sub("nfl", 5)}</div><div class="board dvp"><nav class="pills scroll" aria-label="Position"><a href="#nfl-redzone-rb${tail}"${back ? ' aria-current="page"' : ""}>Running Backs</a><a href="#nfl-redzone-wr${tail}"${back ? "" : ' aria-current="page"'}>WR and TE</a></nav>
+  <div class="ctl rzctl"><select id="rz-team" aria-label="Team">${opt([["", "All Teams"], ...teams], team)}</select><select id="rz-sort" aria-label="Sort by">${opt([["n", "Opportunities"], ["share", "Share"], ["in10", "Inside the 10"], ["td", "Touchdowns"]], RZ.sort)}</select></div><div id="rz"></div></div></div>`;
   redraw = () => {
-    const key = !back && /car|tgt/.test(RZ.sort) ? "n" : RZ.sort, xs = redZone(back ? "RB" : "WR", RZ.team, RZ.w).sort((a, b) => (RZ.desc ? -1 : 1) * (a[key] - b[key]) || b.n - a.n), cap = 60, x0 = $("#rz .scroll")?.scrollLeft || 0;
-    $("#rz").innerHTML = `<p class="lede">${back ? "Carries plus targets from the 20 or closer, out of all those to the team’s running backs." : "Targets from the 20 or closer, out of all those to the team’s receivers and tight ends."}</p>${xs.length ? `<div class="scroll"><table class="splits rz"><thead><tr><th>Player</th>${rzHeads(back).map(([k, t]) => `<th aria-sort="${k === key ? RZ.desc ? "descending" : "ascending" : "none"}"><button data-rz="${k}">${t}${k === key ? RZ.desc ? " ↓" : " ↑" : ""}</button></th>`).join("")}</tr></thead><tbody>${(RZ.all ? xs : xs.slice(0, cap)).map(x => `<tr><td><a href="#player-${x.pid}-td">${esc(D.nfl.players[x.pid].n)}</a> <small>${x.t}${back ? "" : " " + D.nfl.players[x.pid].p}</small></td>${rzCells(x, back)}</tr>`).join("")}</tbody></table></div>${xs.length > cap ? `<button class="tog" id="rzall" style="margin-top:12px">${RZ.all ? "Show Fewer" : `Show All ${xs.length}`}</button>` : ""}` : `<p class="empty">No red-zone chances in those games.</p>`}`;
-    if ($("#rz .scroll")) $("#rz .scroll").scrollLeft = x0;
+    const xs = redZone(back ? "RB" : "WR", team, RZ.w).sort((a, b) => b[RZ.sort] - a[RZ.sort] || b.n - a.n), max = rzTop(xs);
+    $("#rz").innerHTML = `<div class="ctl rw_" role="group" aria-label="Games shown">${rzWin()}</div><p class="lede">${back ? "Carries plus targets" : "Targets"} from the 20-yard line or closer.</p>${rzKey("Player", back ? "All of the team’s RBs" : "All of the team’s WRs and TEs")}${xs.length ? `<div class="lg3">${xs.slice(0, RZ.show).map(x => `<section class="rzp"><h3><a href="#player-${x.pid}-td">${esc(D.nfl.players[x.pid].n)}</a> <small>${x.t} ${D.nfl.players[x.pid].p}</small></h3><p>${rzSum(x)}</p>${rzChart(x, max)}</section>`).join("")}</div>${xs.length > RZ.show ? `<button class="tog" id="rzmore">Show More</button>` : ""}` : `<p class="empty">No red-zone chances in those games.</p>`}`;
   };
   redraw();
 }
-function redZoneTeam(pid, pl) {      // the same table on a player's page, for that player's own team
-  if (pl.p === "QB" || !D.nfl.dvp.RZ) return ""; const back = pl.p === "RB", xs = redZone(pl.p, pl.t, "s"), top = xs.filter((x, i) => i < 6 || x.pid === pid); if (!xs.length) return "";
-  return `<h2>Red Zone Opportunities</h2><p class="lede">${back ? "Carries plus targets from the 20 or closer among" : "Targets from the 20 or closer among"} ${esc(pl.t)} ${back ? "running backs" : "receivers and tight ends"} this season. <a href="#nfl-redzone${back ? "" : "-wr"}">See all teams</a></p><div class="scroll"><table class="splits rz mu"><thead><tr><th>Player</th>${rzHeads(back).map(x => `<th>${x[1]}</th>`).join("")}</tr></thead><tbody>${top.map(x => `<tr class="${x.pid === pid ? "hot" : ""}"><td>${x.pid === pid ? esc(pl.n) : `<a href="#player-${x.pid}-td">${esc(D.nfl.players[x.pid].n)}</a>`}${back ? "" : ` <small>${D.nfl.players[x.pid].p}</small>`}</td>${rzCells(x, back)}</tr>`).join("")}</tbody></table></div>`;
+function redZoneTeam(pid, pl) {      // the same chart on a player's page
+  if (pl.p === "QB" || !D.nfl.dvp.RZ) return ""; const back = pl.p === "RB", x = redZone(pl.p, pl.t, RZ.w, pid)[0]; if (!x?.weeks.length || !redZone(pl.p, pl.t, "s", pid)[0].n) return "";
+  return `<section id="rzp" data-p="${pid}"><h2>Red Zone Opportunities</h2><div class="ctl rw_" role="group" aria-label="Games shown">${rzWin()}</div><p class="rzs">${rzSum(x)}</p>${rzKey(esc(surname(pl.n)), `All ${esc(pl.t)} ${back ? "RBs" : "WRs and TEs"}`)}${rzChart(x, rzTop([x]), true)}<p class="lede"><a href="#nfl-redzone-${back ? "rb" : "wr"}-${pl.t.toLowerCase()}">Compare with teammates</a></p></section>`;
 }
 
 /* ------------------------------------------------ defense vs position */
@@ -940,7 +955,7 @@ function route() {
   const h = location.hash.slice(1), a = h.split("-"); let lg; redraw = () => {};
   if (a[0] === "game") { lg = G[a[1]]?.lg; gamePage(a[1]); }
   else if (a[0] === "player") { const m = h.match(/^player-(\d+(?:-\d+)?)-?([a-z].*)?$/); const pid = m?.[1]; lg = person(pid) ? lgOf(pid) : "nfl"; playerPage(pid, m?.[2]); }
-  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "redzone" && lg === "nfl" && D.nfl.dvp.RZ ? redZonePage(a[2]) : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
+  else { lg = LG().includes(a[0]) ? a[0] : defaultLeague(); a[1] === "implied" && lg === "nfl" && D.fan ? impliedPage() : a[1] === "redzone" && lg === "nfl" && D.nfl.dvp.RZ ? redZonePage(a[2], a[3]) : a[1] === "lineups" && lg === "nba" && D.lineups ? lineupsPage() : a[1] === "defense" && D[lg]?.dvp ? defensePage(lg, a[2], a[3]) : a[1] === "props" && lg in CATS ? propsPage(lg, a.slice(2).join("-")) : schedule(lg); }
   $("#leagues").innerHTML = D.leagues.map(([k, n]) => { const c = count(k, today()); return `<a href="#${k}"${k === lg ? ' aria-current="page"' : ""}>${n}${c ? `<small>${c}<span class="vh"> games today</span></small>` : ""}</a>`; }).join("");
   const old = (Date.now() - new Date(D.built)) / 36e5;
   $("#stamp").innerHTML = `Odds as of ${new Date(D.built).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${old > 6 ? ` <b>(${Math.round(old)} hours old, run the build again for current prices)</b>` : ""}. NFL stats through ${dayName(D.nfl.through, { month: "short", day: "numeric" })}, NBA through ${dayName(D.nba.through, { month: "short", day: "numeric" })}.`;
@@ -967,8 +982,8 @@ app.addEventListener("click", e => {
     if (k === "beat") V.beat = true; else if (k === "raw") { V.adj = false; V.beat = false; } else if (k === "adj") { V.adj = nbaStats ? true : !V.adj; if (nbaStats) V.beat = false; }
     if (nbaStats) { V.sort = 0; rerender(); } saveV();
   }
-  else if ("rz" in d) { if (RZ.sort === d.rz) RZ.desc = !RZ.desc; else { RZ.sort = d.rz; RZ.desc = true; } redraw(); }
-  else if (b.id === "rzall") { RZ.all = !RZ.all; redraw(); }
+  else if ("rw" in d) { RZ.w = d.rw; const e = $("#rzp"); if (e) e.outerHTML = redZoneTeam(e.dataset.p, D.nfl.players[e.dataset.p]); else redraw(); $(`[data-rw="${RZ.w}"]`)?.focus({ preventScroll: true }); }
+  else if (b.id === "rzmore") { RZ.show += 12; redraw(); }
   else if ("ds" in d) { const i = +d.ds; if (V.sort === i) V.desc = !V.desc; else { V.sort = i; V.desc = i >= 0; } redraw(); }
   else if ("do" in d) { V.open = V.open === d.do ? "" : d.do; redraw(); $(`[data-do="${d.do}"]`)?.focus({ preventScroll: true }); }
   else if ("cat" in d) { gcat = d.cat; redraw(); }
@@ -993,7 +1008,8 @@ const syncF = () => { for (const k in F) { const el = $("#f-" + k); if (el) el.v
 app.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "b-q") { bq = value; redraw(); const q = $("#b-q"); q.focus(); q.setSelectionRange(bq.length, bq.length); }
-  else if (id === "rz-team" || id === "rz-w") { RZ[id.slice(3)] = value; redraw(); }
+  else if (id === "rz-team") location.hash = `nfl-redzone-${location.hash.includes("redzone-wr") ? "wr" : "rb"}${value ? "-" + value.toLowerCase() : ""}`;
+  else if (id === "rz-sort") { RZ.sort = value; redraw(); }
   else if (id === "gray") { const s = $("#res")._stat; gray = { ...gray, [s]: e.target.checked }; store.set("gray", gray); redraw(); $("#gray")?.focus({ preventScroll: true }); }
   else if (id === "k") { if (value !== "" && +value >= 0) { K.k = Math.round(+value); redraw(); } }
   else if (id.startsWith("v-")) { V[id.slice(2)] = value.trim(); if (id === "v-att") V.sort = 0; saveV(); }
@@ -1002,10 +1018,13 @@ app.addEventListener("input", e => {
   else if (id.startsWith("f-")) { F[id.slice(2)] = value.trim(); if (id === "f-w") F.wide = false; redraw(); }
 });
 const tip = $("#tip"), showTip = e => {
-  const b = e.target.closest?.("[data-i]"); if (!b) { tip.hidden = true; return; }
+  const b = e.target.closest?.("[data-i],[data-rt]"); if (!b) { tip.hidden = true; return; }
+  if (b.dataset.rt) tip.innerHTML = b.dataset.rt.split("|").map((t, i) => i ? esc(t) : `<b>${esc(t)}</b>`).join("<br>");
+  else {
   const r = $("#res")._rows[b.dataset.i], s = $("#res")._stat; if (!r) return;
   tip.innerHTML = `<b>${r[s]} ${s === "td" ? "TDs" : S[s][0].toLowerCase()}${r.lg === "nba" && gray[s] && chances(r, s) != null ? ` on ${chances(r, s)} ${CHANCES[s][1]}` : ""}</b><br>${r.lg === "nba" ? dayName(r.date, { month: "short", day: "numeric", year: "numeric" }) : `${r.season} ${r.type === "REG" ? "week " + r.wk : r.type}`}, ${r.home ? "vs" : r.neutral ? "vs" : "at"} ${r.opp}<br>${r.pf > r.pa ? "Won" : r.pf < r.pa ? "Lost" : "Tied"} ${r.pf}–${r.pa}${r.spread == null ? "" : `, spread ${sgn(r.spread)}`}<br>${[r.pass_att ? r.pass_att + " attempts" : "", r.rush_att ? r.rush_att + " carries" : "", r.tgt ? r.tgt + " targets" : "", r.snap != null ? r.snap + "% of snaps" : "", r.min ? r.min + " minutes" : "", r.fga ? r.fga + " shots" : ""].filter(Boolean).join(", ")}`;
-  tip.hidden = false; const q = b.querySelector("i").getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
+  }
+  tip.hidden = false; const q = b.querySelector(b.dataset.rt ? "u" : "i").getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
   tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, q.left + q.width / 2 - w / 2)) + "px"; tip.style.top = Math.max(8, q.top - hh - 26) + "px";
 };
 for (const t of ["pointerover", "focusin", "click"]) document.addEventListener(t, showTip);

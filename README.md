@@ -109,7 +109,9 @@ filtering by favorite, underdog or total.
 
 - Chances from the opponent's 20 or closer, regular season. Running backs: carries plus targets, out of all those to the team's running backs.
   Receivers and tight ends: targets, out of all those to the team's receivers and tight ends together. Fullbacks count as running backs.
-- Shares are out of the team's total over the games chosen, including games the player missed. A traded player has one row per team.
+- One bar per team game: gray is everyone's chances at the position, green is the player's. A dash means the player did not play (no offensive snaps).
+- Shares are out of the team's total over the games shown, including games the player missed. A traded player is charted per team, only for the weeks
+  they were with it. Every chart in the report shares one scale.
 
 ## Defense vs Position (NFL)
 
