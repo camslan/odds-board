@@ -103,7 +103,8 @@ filtering by favorite, underdog or total.
 - **Middle or sideline**: for throws past the line, the share that goes over the middle (nflverse `pass_location`) next to the league's, and the
   defense's rank at limiting throws over the middle and toward the sidelines at that depth. Needs 10 throws or targets at that depth.
 - **PROE** (pass rate over expectation): dropbacks minus nflverse's expected chance of a pass on each play, from down, distance, score, clock and
-  field position. In the matchup text (by play, regular season) and the game log. Not a filter or split, since it cannot be known before a game. It describes the player's team.
+  field position. In the matchup text (by play, regular season), the game log and the last row of the Matchup table, where it is what teams
+  do against that defense, adjusted like the other rows. Not a filter or split, since it cannot be known before a game. It describes the player's team.
 - **Splits** leave out venue, role and defense rows that do not describe this week's game.
 - **Passing touchdowns** add the share thrown from the red zone. **Interceptions** add the player's rate next to the league's; the rank there
   runs 1 = fewest forced, 32 = most, so green still means the prop is easier to hit. **Anytime TD** uses the player's share

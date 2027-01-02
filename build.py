@@ -396,6 +396,7 @@ def build_nfl():
         for t, foe in ((r.away_team, r.home_team), (r.home_team, r.away_team)):
             s, n = PO.get(r.game_id, {}).get(t, (0, 0))
             for k, side in ((t, 0), (foe, 1)): x = tot.setdefault(k, [[0, 0], [0, 0]])[side]; x[0] += s; x[1] += n
+    dvp["POE"] = dict(cols=["oe", "plays"], rows=[[gi[r.game_id], t, *PO[r.game_id][t]] for r in sch[(sch.season == season) & (sch.game_type == "REG")].itertuples() for t in (r.away_team, r.home_team) if t in PO.get(r.game_id, {})])
     dvp["PROE"] = {t: [s / n if n else None for s, n in x] for t, x in tot.items()}
     tm = nfl.load_teams().to_pandas()
     teams = {r.team_abbr: r.team_name for r in tm.itertuples()}
@@ -1223,7 +1224,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp7", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp8", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
