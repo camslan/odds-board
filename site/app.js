@@ -516,7 +516,7 @@ function gamePage(id) {
 }
 
 /* ------------------------------------------------ player page */
-const F0 = () => ({ w: "s", venue: "", role: "", res: "", tot: "", def: "", proe: "", when: "", mates: {}, opp: "", rush_att: "", tgt: "", pass_att: "", snap: "", min: "", fga: "", fg3a: "", fta: "" });
+const F0 = () => ({ w: "s", venue: "", role: "", res: "", tot: "", def: "", when: "", mates: {}, opp: "", rush_att: "", tgt: "", pass_att: "", snap: "", min: "", fga: "", fg3a: "", fta: "" });
 let F = F0(), Fp = "", K = null, gctx = {};
 const NFLF = {
   venue: ["Venue", { home: ["Home", r => r.home], away: ["Away", r => r.away] }],
@@ -524,7 +524,6 @@ const NFLF = {
   res: ["Result", { w: ["Won", r => r.pf > r.pa], l: ["Lost", r => r.pf < r.pa] }],
   tot: ["Game total", { hi: ["47 or higher", r => r.total >= 47], lo: ["Under 42", r => r.total != null && r.total < 42], md: ["42 to 46.5", r => r.total >= 42 && r.total < 47] }],
   def: ["Opponent defense", { soft: ["Bottom 10", r => r.dr >= 23], tough: ["Top 10", r => r.dr <= 10] }],
-  proe: ["Pass rate over expectation", { hi: ["PROE above 0", r => r.proe > 0], lo: ["PROE below 0", r => r.proe != null && r.proe < 0], hi5: ["PROE +5% or higher", r => r.proe != null && r.proe >= 5], lo5: ["PROE −5% or lower", r => r.proe != null && r.proe <= -5] }],
   when: ["Setting", { prime: ["Night games", r => r.prime], dome: ["Indoors", r => r.roof === "dome" || r.roof === "closed"], out: ["Outdoors", r => r.roof === "outdoors" || r.roof === "open"], div: ["Division games", r => r.div], short: ["Short rest", r => r.rest != null && r.rest <= 5], long: ["Extra rest", r => r.rest >= 9], post: ["Playoffs", r => r.type !== "REG"] }]
 };
 const NBAF = { ...NFLF,
@@ -532,7 +531,6 @@ const NBAF = { ...NFLF,
   def: ["Opponent defense", { soft: ["Bottom 10", r => r.dr >= 21], tough: ["Top 10", r => r.dr <= 10] }],
   when: ["Setting", { b2b: ["Back-to-back", r => r.rest === 1], one: ["One day off", r => r.rest === 2], long: ["Two or more days off", r => r.rest >= 3], start: ["Started", r => r.st], bench: ["Off the bench", r => !r.st], post: ["Playoffs", r => r.type !== "REG"] }]
 };
-delete NBAF.proe;
 const FILTERS = { nfl: NFLF, nba: NBAF };
 const MINS = { min: "Minutes, at least", fga: "Shots taken, at least", fg3a: "Threes taken, at least", fta: "Free throws, at least", rush_att: "Carries, at least", tgt: "Targets, at least", pass_att: "Pass attempts, at least", snap: "Snap share %, at least" };
 /* Teammates. "Team" is always today's roster, so a player who is traded stops being a teammate, and stops counting as ruled out, at the next refresh. */
@@ -642,7 +640,7 @@ function playerResults(pid, pl, stat, p, g, sp) {
   $("#mlist").innerHTML = Object.entries(F.mates).map(([i, m]) => `<div class="mate"><span>${esc(D[lg].players[i].n)}${inj(D[lg].players[i], 1)}</span><button data-mm="${i}" aria-label="Change to ${m === "with" ? "without" : "with"} ${esc(D[lg].players[i].n)}">${m === "with" ? "With" : "Without"}</button><button data-x="m${i}" aria-label="Remove ${esc(D[lg].players[i].n)}">×</button></div>`).join("");
   const bars = rows.slice(0, 40).reverse(), can = nba && CHANCES[stat] && rows.some(r => r[CHANCES[stat][0]] != null) && CHANCES[stat], ch = gray[stat] && can, cv = r => ch ? chances(r, stat) : null, ticks = axis(Math.max(1, k, ...bars.map(r => Math.max(r[stat], cv(r) || 0))), ch ? 8 : 5), max = ticks.at(-1), bw = ($("#res").clientWidth - 78) / bars.length, lab = bw >= (ch ? 34 : 18), xl = bw >= 29.5;      // 78: room for the axis on the left and the line on the right
   const dr = g && defRank(lg, D[lg].season, pl.p, stat, sp.opp.ab);
-  const split = [["Last 5", { w: "5" }], ["Last 10", { w: "10" }], ["This season", { w: "s" }], ["Home", { venue: "home" }], ["Away", { venue: "away" }], ["Favorite", { role: "fav" }], ["Underdog", { role: "dog" }], ["Wins", { res: "w" }], ["Losses", { res: "l" }], ["Top 10 defenses", { def: "tough" }], ["Bottom 10 defenses", { def: "soft" }], ...(nba ? [] : [["PROE above 0", { proe: "hi" }], ["PROE below 0", { proe: "lo" }]]), ...(nba ? [["Back-to-back", { when: "b2b" }], ["Two or more days off", { when: "long" }], ["30+ minutes", { min: "30" }]] : pl.p === "RB" ? [["15+ carries", { rush_att: "15" }]] : pl.p === "QB" ? [["35+ attempts", { pass_att: "35" }]] : [["7+ targets", { tgt: "7" }]])];
+  const split = [["Last 5", { w: "5" }], ["Last 10", { w: "10" }], ["This season", { w: "s" }], ["Home", { venue: "home" }], ["Away", { venue: "away" }], ["Favorite", { role: "fav" }], ["Underdog", { role: "dog" }], ["Wins", { res: "w" }], ["Losses", { res: "l" }], ["Top 10 defenses", { def: "tough" }], ["Bottom 10 defenses", { def: "soft" }], ...(nba ? [["Back-to-back", { when: "b2b" }], ["Two or more days off", { when: "long" }], ["30+ minutes", { min: "30" }]] : pl.p === "RB" ? [["15+ carries", { rush_att: "15" }]] : pl.p === "QB" ? [["35+ attempts", { pass_att: "35" }]] : [["7+ targets", { tgt: "7" }]])];
   // NFL: a split that cannot describe this week's game is left out. With no game, line or defense rank to go by, both sides stay.
   const fits_ = f => nba || !sp || (f.venue ? sp[f.venue] : f.role ? sp.fav == null || sp.fav === (f.role === "fav") : f.def ? !dr || NFLF.def[1][f.def][1]({ dr: dr[1] }) : true);
   const tid = [...new Set([...Object.keys(F.mates), ...want, ...low, ...qbsOf(pid).map(x => x[0])])], tm = tid.flatMap(i => [["Without " + D[lg].players[i].n, { [i]: "without" }], ["With " + D[lg].players[i].n, { [i]: "with" }]]);
