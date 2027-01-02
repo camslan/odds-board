@@ -105,7 +105,7 @@ filtering by favorite, underdog or total.
   shows the best point about the player, the best about the matchup, and then the best one left if it scores 1 or more. No two cover the same part of the
   field, and a second point of a kind already used loses .5. The opening line and PROE are always there. Bad throws count only for the 8 who make the most.
 - **Wording**: each sentence has a few shapes. The player and prop decide which one shows, so a card never changes its wording by itself.
-- **Middle or sideline**: the share of throws at that depth that go over the middle (nflverse `pass_location`) next to the league's, and how the defense
+- **Middle or sideline**: the share of throws at that depth that go over the middle (nflverse `pass_location`), and how the defense
   ranks there and toward the sidelines. Shown only when those ranks are 10+ apart or the share is 8+ points from average, with 10+ throws or targets.
 - **What sets a quarterback apart** (`passing_charts`): the field in 12 cells, four depths by left, middle and right. For every depth, side and cell it
   compares share of passes, yards a game (games with 10+ throws) and EPA a pass with other quarterbacks who have 10+ throws for every week so far,
