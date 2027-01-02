@@ -107,6 +107,11 @@ filtering by favorite, underdog or total.
   compares share of passes, yards a game (games with 10+ throws) and EPA a pass with other quarterbacks who have 10+ throws for every week so far,
   and keeps the one or two furthest from normal. Share is trusted most because it holds up best from game to game; EPA is pulled toward average by 50
   throws and needs about 25. Starts in week 4. The opponent's yards (or attempts) allowed there are adjusted for the offenses faced.
+- **How a player plays** (`traits`): Next Gen Stats and Pro Football Reference season numbers, through nflverse. Quarterbacks: time to throw, depth of
+  target, throws into tight coverage, bad throws, completion rate vs expected, pressure, scrambles, yards after catch. Receivers and tight ends:
+  separation, cushion, depth of target, share of air yards, yards after catch. Running backs: time to the line, 8+ defenders in the box, yards vs expected.
+  Each card shows the one or two furthest from normal, weighted by how well the stat repeats (`TRAITS`). Drop rate, yards after contact and broken tackles
+  did not repeat, so they are left out. A quarterback's pressure rate comes with how often this opponent gets pressure. Starts in week 4.
 - **Best or toughest matchup**: the cell where the passer and the defense are both above (rank 24+) or both below (rank 9 or under) average for yards.
 - **PROE** (pass rate over expectation): dropbacks minus nflverse's expected chance of a pass on each play, from down, distance, score, clock and
   field position. Every first-half play counts; after halftime (overtime included), only plays where the

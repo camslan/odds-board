@@ -991,11 +991,27 @@ function factText(me, [m, a, v, avg, k, up], pick) {
   const s = epa_(v), l = `average ${epa_(avg)}`, q = up > 0 ? "best" : "worst";
   return pick([`${me} has the NFL’s ${one ? "" : no + "-"}${q} EPA on ${N}: ${s} a pass (${l})`, `${cap_(N)} are ${up > 0 ? "a strength" : "a struggle"}: ${s} EPA a pass, ${one ? "" : no + "-"}${q} in the NFL (${l})`]);
 }
+/* How a player plays (build.py, traits): [as a sentence, as a label, decimals, unit, word for the high end, word for the low end, sentence for the low end if it differs] */
+const TRAIT = {
+  ttt: ["holds the ball # before throwing", "Time to throw", 2, " seconds", "longest", "quickest", "gets rid of the ball in #"], adot: ["throws # downfield on average", "Average depth of target", 1, " yards", "deepest", "shortest"],
+  tight: ["throws into tight coverage on # of passes", "Tight-window throws", 1, "%", "most", "fewest"], bad: ["makes a bad throw on # of passes", "Bad throws", 1, "%", "most", "fewest"],
+  cpoe: ["completes # more passes than expected", "Completion rate vs expected", 1, "%", "best", "worst", "completes # fewer passes than expected"], press: ["is pressured on # of dropbacks", "Pressured", 1, "% of dropbacks", "most", "fewest"],
+  scr: ["scrambles on # of dropbacks", "Scrambles", 1, "% of dropbacks", "most", "fewest"], qyac: ["gets # after the catch per completion", "Yards after catch", 1, " yards a completion", "most", "fewest"],
+  sep: ["averages # of separation", "Separation", 1, " yards", "most", "least"], cush: ["lines up with # of cushion on average", "Cushion at the snap", 1, " yards", "most", "least"],
+  radot: ["is targeted # downfield on average", "Average depth of target", 1, " yards", "deepest", "shortest"], air: ["has # of the team’s air yards", "Share of team air yards", 1, "%", "most", "least"], yac: ["averages # after the catch", "Yards after catch", 1, " yards a catch", "most", "fewest"],
+  tlos: ["takes # to reach the line", "Time to the line", 2, " seconds", "longest", "quickest", "reaches the line in #"], box: ["faces 8+ defenders in the box on # of carries", "8+ defenders in the box", 1, "% of carries", "most", "fewest"], ryoe: ["gains # more per carry than expected", "Yards vs expected", 1, " a carry", "best", "worst", "gains # fewer per carry than expected"] };
+const PLURAL = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
+function traitText(me, pl, ts, pick) {
+  const label = pick([0, 1, 0]), sign = k => /cpoe|ryoe/.test(k), num = (k, v) => (sign(k) ? v > 0 ? "+" : "−" : "") + Math.abs(v).toFixed(TRAIT[k][2]);
+  return ts.map(([k, v, avg, r, up], i) => { const [hiSay, name, d, unit, hi, lo, loSay] = TRAIT[k], pc = unit[0] === "%" ? "%" : "", say = sign(k) ? v < 0 : up < 0;
+    const at = `${r === 1 ? "" : nth(r) + "-"}${up > 0 ? hi : lo}${i ? "" : ` among ${PLURAL[pl.p]}`} (average ${num(k, avg)}${pc})`;
+    return label ? `${name}: ${num(k, v)}${unit}, ${at}` : `${i ? "also " : me + " "}${(say && loSay || hiSay).replace("#", Math.abs(v).toFixed(d) + (k === "ryoe" ? " yards" : pc || unit.replace(/ a .*/, ""))).replace(/^is /, i ? "" : "is ")}, ${at}`; }).join(label ? ". " : "; ") + ".";
+}
 function insightNFL(pid, pl, stat, opp, dr, ar) {
   const me = esc(surname(pl.n)), nick = esc(opp.name), them = "the " + nick, The = "The " + nick, pos = POSN[pl.p].toLowerCase(), qb = pl.p === "QB", out = [], pc = x => Math.round(x) + "%", R = k => rk(k, "nfl"), use = D.nfl.dvp.USE, pick = shapes(pid + stat), passing = /^pass/.test(stat);
   const noun = { pass_yds: "passing yards", pass_td: "passing touchdowns", pass_att: "pass attempts", pass_cmp: "completions", pass_int: "interceptions", rush_yds: "rushing yards", rush_att: "carries", rec_yds: "receiving yards", rec: "catches", td: "touchdowns" };
   const at = z => pl.u?.[z] || [0, 0], sum = Z => Object.keys(Z).reduce((a, z) => a + at(z)[0], 0), per = z => D.nfl.dvp.RUN?.[z]?.[opp.ab], perText = v => `${v[0].toFixed(1).replace("-", "−")} yards${R(v[1])} and ${epa_(v[2])} EPA${R(v[3])}`;
-  let areas = false, carry = false, ranked = false; const facts = qb && passing && D.nfl.dvp.AREA ? (pl.f || []).filter(f => f[0] !== "yards" || !/att|int/.test(stat)) : [];
+  let areas = false, carry = false, ranked = false, tracked = false; const facts = qb && passing && D.nfl.dvp.AREA ? (pl.f || []).filter(f => f[0] !== "yards" || !/att|int/.test(stat)) : [];
   const main = Z => { const tot = sum(Z); return Object.keys(Z).sort((a, b) => at(b)[0] - at(a)[0]).filter((z, i) => !i || at(z)[0] / tot >= .2).slice(0, 2); };
   // which part of the field those throws go to, and what the defense gives up over the middle and toward the sidelines
   const middle = z => { const c = use.cols.indexOf(z + "_m") + 2, n = at(z + "_m")[0], all = n + at(z + "_o")[0], m = dvpRank("nfl", "USE", z + "_m", opp.ab), o = dvpRank("nfl", "USE", z + "_o", opp.ab); if (c < 2 || all < 10 || !m || !o) return "";
@@ -1021,6 +1037,11 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
     const [g, Y] = pl.c, cells = D.nfl.dvp.AREA.cols.filter(c => c[0] === "y").map(c => c.slice(2)), best = cells.map((a, i) => { const v = areaVs(a, "y", opp.ab), q = Y[i] / g; return v && !/^behind/.test(a) && !seen.some(s => inArea(a, s)) && (q > v[2] && v[1] >= 24 || q < v[2] && v[1] <= 9) ? { a, q, v, e: q * v[0] / v[2] - v[2] } : null; }).filter(Boolean).sort((a, b) => Math.abs(b.e) - Math.abs(a.e))[0];
     if (best) { const { a, q, v, e } = best, N = areaName(a), x = q.toFixed(1), y = v[0].toFixed(1) + R(v[1]), l = v[2].toFixed(1); areas = true;
       out.push(e > 0 ? pick([`Best matchup: ${N}. ${me} gains ${x} yards a game, ${them} allow ${y}; the NFL average is ${l}.`, `Area to watch: ${N}, where ${me} gains ${x} yards a game and ${them} allow ${y} (NFL average ${l}).`]) : pick([`Toughest matchup: ${N}. ${me} gains ${x} yards a game, ${them} allow ${y}; the NFL average is ${l}.`, `Tough area: ${N}, where ${me} gains ${x} yards a game and ${them} allow ${y} (NFL average ${l}).`])); } };
+  // one or two things about how the player plays, and for a quarterback under pressure, how often this defense gets there
+  const style = () => { const use_ = stat === "td" ? /^$/ : qb ? passing ? /^(?!scr$)/ : /^(scr|press)$/ : /^rush/.test(stat) ? /^(tlos|box|ryoe)$/ : stat === "rr_yds" || /^rec/.test(stat) ? pl.p === "RB" && stat !== "rr_yds" ? /^$/ : /./ : /^$/, deep = facts.some(f => f[0] !== "epa" && /^(behind|short|mid|deep)$/.test(f[1]));
+    const w = t => t[5] * (stat === "pass_int" && /bad|tight|press/.test(t[0]) ? 2 : 1), ts = (pl.q || []).filter(t => use_.test(t[0]) && !(t[0] === "adot" && deep)).sort((a, b) => w(b) - w(a)).filter((t, i) => !i || t[3] <= 5).slice(0, 2); if (!ts.length) return;
+    const P = D.nfl.dvp.PRESS?.[opp.ab], pr = P && R(stat === "pass_int" ? 33 - P[1] : P[1]), hurry = P && ts.some(t => t[0] === "press"); if (qb) ranked = true; else tracked = true;
+    out.push(traitText(me, pl, ts, pick) + (hurry ? " " + pick([`The ${nick} pressure quarterbacks on ${P[0].toFixed(1)}% of dropbacks${pr}.`, `${nick} pressure rate: ${P[0].toFixed(1)}%${pr}.`]) : "")); };
   const reg = pl.g.filter(x => { const g = D.nfl.games[x[0]]; return g[0] === D.nfl.season && g[2] === "REG"; }), total = st => reg.reduce((a, x) => a + (x[D.nfl.cols.indexOf(st) + 2] || 0), 0), two = [["rush_yds", "rushing yards"], ["rec_yds", "receiving yards"]];
   const each = /^rush|^rr/.test(stat) && per(qb ? "qb" : "rb")?.[0] != null ? (carry = true, ` Per ${qb ? "run" : "carry"}: ${perText(per(qb ? "qb" : "rb"))}.`) : "";
   if (stat === "rr_yds") {
@@ -1029,6 +1050,7 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
     const [a, b] = two.map(x => total(x[0])); if (a + b >= 100 && a >= 0 && b >= 0) out.push(`${me}’s yards: ${pc(a / (a + b) * 100)} rushing, ${pc(b / (a + b) * 100)} receiving.`);
   } else { const a = dr[0].toFixed(1), n = noun[stat], int = stat === "pass_int", b = ar && dnum(ar[0], stat) + R(ar[1]);
     out.push(pick([`${The} ${int ? "force" : "allow"} ${a} ${n} a game ${int ? "from" : "to"} ${pos}${R(dr[1])}${b ? `; adjusted, ${b}` : ""}.`, `Opposing ${pos} ${int ? "throw" : pl.p === "QB" ? "average" : "combine for"} ${a} ${n} a game against ${them}${R(dr[1])}${b ? `, or ${b} adjusted` : ""}.`, `${nick} vs ${pos}: ${a} ${n} a game${R(dr[1])}${b ? `; ${b} adjusted` : ""}.`]) + each); }
+  style();
   if (/^pass_(yds|att|cmp)$/.test(stat)) { depths(50); unique(); }
   else if (/^rec/.test(stat)) depths(15);
   else if (/^rush|^rr/.test(stat)) runs(qb ? 15 : 25);
@@ -1046,8 +1068,8 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
     if (v) out.push(pick([`${The} rank ${chip(v[1])} in`, `${nick}: ${chip(v[1])} in`]) + ` red-zone ${qb ? "carries" : { RB: "carries and targets to running backs", WR: "chances for wide receivers", TE: "chances for tight ends" }[pl.p]} allowed (${v[0].toFixed(1)} a game).`);
   }
   if (/^(pass|rec|rush)/.test(stat) && !(qb && /^rush/.test(stat))) out.push(proeText(pl.t, opp, /^rush/.test(stat), pick));
-  const note = [areas ? "Areas cover all positions. Adjusted numbers and areas account for opponents faced." : "Adjusted numbers account for opponents faced.", ranked ? "Quarterback ranks need 10+ throws a week." : ""].filter(Boolean).join(" ");
-  return `<div class="fact ins">${out.filter(Boolean).map(t => `<p>${t}</p>`).join("")}<p class="key">${ar || areas || carry ? note : ""} <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
+  const note = [areas ? "Areas cover all positions. Adjusted numbers and areas account for opponents faced." : "Adjusted numbers account for opponents faced.", ranked ? "Quarterback ranks need 10+ throws a week." : tracked ? `Ranked among ${D.nfl.dvp.POOL[pl.p]} ${PLURAL[pl.p]} with enough ${pl.p === "RB" ? "carries" : "targets"}.` : ""].filter(Boolean).join(" ");
+  return `<div class="fact ins">${out.filter(Boolean).map(t => `<p>${t}</p>`).join("")}<p class="key">${ar || areas || carry || tracked ? note : ""} <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
 }
 /* a player's own shots beside what the opponent gives up there */
 function shotMatch(pid, pl, opp) {

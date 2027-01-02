@@ -454,6 +454,8 @@ def usage(pbp, sch, gi, season, players, dvp):
     t["z"] = pd.cut(t.air_yards, [-99, -1, 9, 19, 99], labels=ZONES[:4]).astype(str)
     try: passing_charts(t[t.pass_location.notna()].assign(y=t.passing_yards.fillna(0)), reg, gi, players, dvp)
     except Exception as e: log(f"! passing charts: {e!r}")
+    try: traits(season, p, reg, players, dvp)
+    except Exception as e: log(f"! player traits: {e!r}")
     side = t[(t.z != "behind") & t.pass_location.notna()].copy(); side["z"] = side.z + side.pass_location.eq("middle").map({True: "_m", False: "_o"})
     c = p[(p.rush_attempt == 1) & (p.qb_kneel != 1) & p.rusher_player_id.notna()].copy(); c["who"] = sid(c.rusher_player_id); c["yd"] = c.rushing_yards.fillna(0)
     d = c[(c.qb_scramble != 1) & c.run_location.notna()].copy()
@@ -517,6 +519,62 @@ def passing_charts(t, reg, gi, players, dvp):
         f.sort(key=lambda x: -x[0]); one = f[0]; same = lambda x: x[2] == one[2] or set(area[x[2]]) <= set(area[one[2]]) or set(area[one[2]]) <= set(area[x[2]])
         two = next((x for x in f if x[1] != one[1] and not same(x) and x[5] <= 8), None)
         players[w]["f"] = [list(x[1:]) for x in (one, two) if x]
+
+
+# How a player plays: (name, column, trust, family). Trust is how well the number repeats, from comparing half of a season with the other half and one season
+# with the next. Drop rate, yards after contact and broken tackles did not repeat, so they are left out. Only one trait per family is shown.
+TRAITS = {"QB": [("ttt", "avg_time_to_throw", .6, "time"), ("adot", "avg_intended_air_yards", .47, "depth"), ("tight", "aggressiveness", .36, "tight"), ("bad", "bad_throw_pct", .4, "aim"),
+                 ("cpoe", "completion_percentage_above_expectation", .28, "aim"), ("press", "pressure_pct", .5, "press"), ("scr", "scramble_pct", .75, "scr"), ("qyac", "pass_yards_after_catch_per_completion", .6, "yac")],
+          "WR": [("sep", "avg_separation", .55, "sep"), ("cush", "avg_cushion", .35, "cush"), ("radot", "avg_intended_air_yards", .7, "depth"), ("air", "percent_share_of_intended_air_yards", .7, "air"), ("yac", "avg_yac", .5, "yac")],
+          "TE": [("sep", "avg_separation", .4, "sep"), ("cush", "avg_cushion", .38, "cush"), ("radot", "avg_intended_air_yards", .25, "depth"), ("air", "percent_share_of_intended_air_yards", .5, "air"), ("yac", "avg_yac", .5, "yac")],
+          "RB": [("tlos", "avg_time_to_los", .6, "time"), ("box", "percent_attempts_gte_eight_defenders", .26, "box"), ("ryoe", "rush_yards_over_expected_per_att", .15, "ryoe")]}
+
+def load_traits(season):
+    """Season numbers from Next Gen Stats and Pro Football Reference, through nflverse: {position: {player: {column: value, n: throws, targets or carries}}},
+    the last week covered, and pressures by defense and game."""
+    import nflreadpy as nfl
+    ids = nfl.load_players().to_pandas().dropna(subset=["pfr_id", "gsis_id"]).set_index("pfr_id").gsis_id.to_dict(); out, num = {}, lambda v: None if v is None or v != v else float(v)
+    for kind, count, pos in (("passing", "attempts", ("QB",)), ("receiving", "targets", ("WR", "TE")), ("rushing", "rush_attempts", ("RB",))):
+        d = nfl.load_nextgen_stats([season], stat_type=kind).to_pandas(); d = d[d.season_type == "REG"]; weeks = int(d.week.max()); d = d[(d.week == 0) & d.player_gsis_id.notna()]
+        for p in pos: out[p] = {r["player_gsis_id"][3:]: {**{c: num(r[c]) for _, c, _, _ in TRAITS[p] if c in r}, "n": int(r[count])} for r in d[d.player_position == p].to_dict("records")}
+        if kind == "passing": out["weeks"] = weeks
+    d = nfl.load_pfr_advstats([season], stat_type="pass", summary_level="season").to_pandas().sort_values("pass_attempts", ascending=False).drop_duplicates("pfr_id")      # a traded player's total row is the biggest
+    for r in d.to_dict("records"):
+        x = out["QB"].get(ids.get(r["pfr_id"], "")[3:])
+        if x is None or not r["pressure_pct"]: continue
+        x.update({c: num(r[c]) for c in ("bad_throw_pct", "pressure_pct", "pass_yards_after_catch_per_completion")}, scramble_pct=num(r["scrambles"] * r["pressure_pct"] / r["times_pressured"]))      # dropbacks = pressures / pressure rate
+    w = nfl.load_pfr_advstats([season], stat_type="pass", summary_level="week").to_pandas(); w = w[w.game_type == "REG"]
+    out["pressed"] = [[g, t, int(n)] for (g, t), n in w.groupby(["game_id", "team"]).times_pressured.sum().items()]
+    return out
+
+
+def traits(season, p, reg, players, dvp):
+    """Each player who ranks gets q = [[name, value, average, rank, 1 high or -1 low, weight], ...], most unusual first. dvp["PRESS"] is how often each defense
+    pressures the passer, [percent, rank] with 1 the most, and dvp["POOL"] how many players are ranked at each position."""
+    T = cached("nfl_traits", 5, partial(load_traits, season)); dvp["POOL"] = {}
+    foe = {(g.game_id, a): b for g in reg.itertuples() for a, b in ((g.away_team, g.home_team), (g.home_team, g.away_team))}
+    db = p[((p.pass_attempt == 1) & (p.qb_spike != 1)) | (p.qb_scramble == 1)].groupby(["game_id", "posteam"]).size().to_dict(); hit, all_ = {}, {}
+    for g, t, n in T["pressed"]:
+        if (g, t) in db: o = foe[g, t]; hit[o] = hit.get(o, 0) + n; all_[o] = all_.get(o, 0) + db[g, t]
+    rate = {t: hit[t] / all_[t] * 100 for t in hit}
+    if T["weeks"] < 4: return
+    if len(rate) == 32: dvp["PRESS"] = {t: [round(v, 1), 1 + sum(x > v for x in rate.values())] for t, v in rate.items()}
+    for pos, stats in TRAITS.items():
+        pool = {w: x for w, x in T[pos].items() if w in players and players[w]["p"] == pos and (pos != "QB" or x["n"] >= 10 * T["weeks"])}; found = {}; dvp["POOL"][pos] = len(pool)
+        if len(pool) < 12: continue
+        few = 8 if pos == "QB" else max(3, round(len(pool) * .12))
+        for name, col, trust, fam in stats:
+            v = {w: x[col] for w, x in pool.items() if x.get(col) is not None}
+            if len(v) < 12: continue
+            m = sum(v.values()) / len(v); sd = (sum((a - m) ** 2 for a in v.values()) / (len(v) - 1)) ** .5 or 1; avg = sum(a * pool[w]["n"] for w, a in v.items()) / sum(pool[w]["n"] for w in v)
+            for w, a in v.items():
+                up = a > m; rank = 1 + sum(b > a if up else b < a for b in v.values())
+                found.setdefault(w, []).append((abs(a - m) / sd * trust ** .5, fam, [name, round(a, 3), round(avg, 3), rank, 1 if up else -1]))
+        for w, f in found.items():
+            f.sort(key=lambda x: -x[0]); keep = []
+            for z, fam, x in f:
+                if (x[3] <= few or (pos == "QB" and not keep)) and fam not in [k[0] for k in keep]: keep.append((fam, x + [round(z, 2)]))
+            if keep: players[w]["q"] = [x for _, x in keep]
 
 
 def per_carry(x, foe):
@@ -1266,7 +1324,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp11", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp12", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
