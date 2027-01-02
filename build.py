@@ -294,6 +294,16 @@ SRC = dict(pass_yds="passing_yards", pass_td="passing_tds", pass_att="attempts",
 SKILL = ["QB", "RB", "FB", "WR", "TE"]
 
 
+def proe(season):
+    """Pass rate over expected by team and game: {game: {team: [points, plays]}}. nflverse gives each play an expected chance of a pass from down, distance,
+    score, clock and field position. pass_oe is 100 if it was a dropback (sacks and scrambles included), 0 if not, minus that chance."""
+    import nflreadpy as nfl
+    p = nfl.load_pbp([season]).select(["game_id", "posteam", "pass_oe"]).to_pandas().dropna()
+    out = {}
+    for (g, t), x in p.groupby(["game_id", "posteam"]).pass_oe: out.setdefault(g, {})[t] = [round(float(x.sum()), 3), len(x)]
+    return out
+
+
 def build_nfl():
     import nflreadpy as nfl, pandas as pd
     season = nfl.get_current_season()
@@ -322,6 +332,11 @@ def build_nfl():
     G = [[r.season, r.week, r.game_type, r.gameday, r.weekday, r.gametime, r.away_team, r.home_team, num(r.away_score), num(r.home_score),
           num(r.spread_line), num(r.total_line), r.roof if isinstance(r.roof, str) else None, int(r.div_game or 0), num(r.away_rest), num(r.home_rest),
           1 if r.location == "Neutral" else 0, num(r.temp), num(r.wind)] for r in sch.itertuples()]
+    PO = {}
+    for y in seasons:      # a finished season does not change
+        try: PO.update(cached(f"nfl_proe_{y}", 0 if y == season else 24 * 60, partial(proe, y)))
+        except Exception as e: log(f"! pass rate over expected {y}: {e!r}")
+    for row, r in zip(G, sch.itertuples()): row += [round(x[0] / x[1], 1) if x else None for x in (PO.get(r.game_id, {}).get(t) for t in (r.away_team, r.home_team))]
 
     st = st[st.position.isin(SKILL) & st.game_id.isin(gi)].copy()
     for k, c in SRC.items(): st[k] = st[c].fillna(0)
@@ -369,12 +384,19 @@ def build_nfl():
     try: xp = nfl.load_ff_opportunity([season]).to_pandas()
     except Exception as e: log(f"! expected fantasy points: {e}"); xp = pd.DataFrame()
     try: pbp = nfl.load_pbp([season]).select(["game_id", "yardline_100", "two_point_attempt", "play_type_nfl", "rush_attempt", "pass_attempt", "sack", "rusher_player_id", "receiver_player_id",
-                                          "posteam", "passer_player_id", "air_yards", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards", "passing_yards", "epa"]).to_pandas()
+                                          "posteam", "passer_player_id", "air_yards", "pass_location", "run_location", "run_gap", "qb_scramble", "qb_kneel", "qb_spike", "complete_pass", "pass_touchdown", "rush_touchdown", "rushing_yards", "passing_yards", "epa"]).to_pandas()
     except Exception as e: log(f"! play by play: {e}"); pbp = pd.DataFrame()
     dvp = defense_vs_position(st, xp, pbp, sch, gi, season)
     if len(pbp):
         try: usage(pbp, sch, gi, season, players, dvp)
         except Exception as e: log(f"! usage: {e!r}")
+    # this season's pass rate over expected, by play: {team: [its own, teams facing it]}
+    tot = {}
+    for r in sch[(sch.season == season) & (sch.game_type == "REG")].itertuples():
+        for t, foe in ((r.away_team, r.home_team), (r.home_team, r.away_team)):
+            s, n = PO.get(r.game_id, {}).get(t, (0, 0))
+            for k, side in ((t, 0), (foe, 1)): x = tot.setdefault(k, [[0, 0], [0, 0]])[side]; x[0] += s; x[1] += n
+    dvp["PROE"] = {t: [s / n if n else None for s, n in x] for t, x in tot.items()}
     tm = nfl.load_teams().to_pandas()
     teams = {r.team_abbr: r.team_name for r in tm.itertuples()}
     log(f"nflverse: {len(players)} players, {sum(len(p['g']) for p in players.values())} game logs, through {sch.gameday.max()}")
@@ -415,7 +437,7 @@ def defense_vs_position(st, xp, pbp, sch, gi, season):
     return out
 
 
-ZONES = ["behind", "short", "mid", "deep", "inside", "tackle", "end", "scramble", "design", "rzpass", "rzrun"]
+ZONES = ["behind", "short", "mid", "deep", "inside", "tackle", "end", "scramble", "design", "rzpass", "rzrun", "short_m", "short_o", "mid_m", "mid_o", "deep_m", "deep_o"]      # _m over the middle, _o toward either sideline
 
 def usage(pbp, sch, gi, season, players, dvp):
     """Where the ball goes: targeted passes by depth, carries by direction, quarterback runs by kind, and red-zone chances.
@@ -427,17 +449,18 @@ def usage(pbp, sch, gi, season, players, dvp):
     qb = {k for k, v in players.items() if v["p"] == "QB"}; sid = lambda c: c.str[3:]
     t = p[(p.pass_attempt == 1) & (p.sack != 1) & (p.qb_spike != 1) & p.receiver_player_id.notna() & p.air_yards.notna()].copy()
     t["z"] = pd.cut(t.air_yards, [-99, -1, 9, 19, 99], labels=ZONES[:4]).astype(str)
+    side = t[(t.z != "behind") & t.pass_location.notna()].copy(); side["z"] = side.z + side.pass_location.eq("middle").map({True: "_m", False: "_o"})
     c = p[(p.rush_attempt == 1) & (p.qb_kneel != 1) & p.rusher_player_id.notna()].copy(); c["who"] = sid(c.rusher_player_id); c["yd"] = c.rushing_yards.fillna(0)
     d = c[(c.qb_scramble != 1) & c.run_location.notna()].copy()
     d["z"] = d.run_gap.map({"tackle": "tackle", "end": "end"}).fillna("inside")
     q = c[c.who.isin(qb)].copy(); q["z"] = q.qb_scramble.map(lambda x: "scramble" if x == 1 else "design")
     rt, rc = t[t.yardline_100 <= 20].assign(z="rzpass"), c[c.yardline_100 <= 20].assign(z="rzrun")
-    team = pd.concat([x[["game_id", "posteam", "z"]] for x in (t, d, q, rt, rc)]).groupby(["game_id", "posteam", "z"]).size().unstack(fill_value=0)
+    team = pd.concat([x[["game_id", "posteam", "z"]] for x in (t, side, d, q, rt, rc)]).groupby(["game_id", "posteam", "z"]).size().unstack(fill_value=0)
     team = team.reindex(pd.MultiIndex.from_tuples([(g.game_id, x) for g in reg.itertuples() for x in (g.away_team, g.home_team)]), fill_value=0).reindex(columns=ZONES, fill_value=0)
     dvp["USE"] = dict(cols=ZONES, rows=[[gi[g], tm, *map(int, v)] for (g, tm), v in zip(team.index, team.values)])
     one = lambda x, who, res: x.assign(w=who, r=x[res].fillna(0))[["w", "z", "r"]]
-    passes = [one(t, sid(t.passer_player_id), "complete_pass"), one(rt, sid(rt.passer_player_id), "pass_touchdown")]
-    caught = [one(t, sid(t.receiver_player_id), "complete_pass"), one(rt, sid(rt.receiver_player_id), "pass_touchdown")]
+    passes = [one(t, sid(t.passer_player_id), "complete_pass"), one(side, sid(side.passer_player_id), "complete_pass"), one(rt, sid(rt.passer_player_id), "pass_touchdown")]
+    caught = [one(t, sid(t.receiver_player_id), "complete_pass"), one(side, sid(side.receiver_player_id), "complete_pass"), one(rt, sid(rt.receiver_player_id), "pass_touchdown")]
     passes, caught = [pd.concat(x) for x in (passes, caught)]
     every = pd.concat([passes[passes.w.isin(qb)], caught[~caught.w.isin(qb)], one(d, d.who, "yd"), one(q, q.who, "yd"), one(rc, rc.who, "rush_touchdown")])
     for (w, z), x in every.groupby(["w", "z"]).r:
@@ -1200,7 +1223,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp6", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp7", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)

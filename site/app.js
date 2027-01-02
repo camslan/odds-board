@@ -79,8 +79,8 @@ function gameLog(pid) {      // newest first, each row joined to its game
   if (logs[pid]) return logs[pid];
   const { cols: C, players, games } = setOf(pid), p = players[pid]; if (!p) return [];
   return logs[pid] = p.g.map(r => {
-    const [season, wk, type, date, wd, time, away, home, as, hs, spread, total, roof, div, ar, hr, neutral] = games[r[0]];
-    const h = r[1] === home, o = { gi: r[0], season, wk, type, date, wd, team: r[1], opp: h ? away : home, home: h && !neutral, away: !h && !neutral, neutral, pf: h ? hs : as, pa: h ? as : hs, total, roof, div, rest: h ? hr : ar,
+    const [season, wk, type, date, wd, time, away, home, as, hs, spread, total, roof, div, ar, hr, neutral, , , pa_, ph_] = games[r[0]];
+    const h = r[1] === home, o = { gi: r[0], season, wk, type, date, wd, team: r[1], opp: h ? away : home, home: h && !neutral, away: !h && !neutral, neutral, pf: h ? hs : as, pa: h ? as : hs, total, roof, div, rest: h ? hr : ar, proe: h ? ph_ : pa_,
       spread: spread == null ? null : h ? -spread : spread, prime: +time?.slice(0, 2) >= 19, lg: wk == null ? "nba" : "nfl" };
     C.forEach((c, i) => o[c] = r[i + 2]); if (o.lg === "nba") o.pra = o.pts + o.reb + o.ast; else o.rr_yds = o.rush_yds + o.rec_yds;
     return o;
@@ -516,7 +516,7 @@ function gamePage(id) {
 }
 
 /* ------------------------------------------------ player page */
-const F0 = () => ({ w: "s", venue: "", role: "", res: "", tot: "", def: "", when: "", mates: {}, opp: "", rush_att: "", tgt: "", pass_att: "", snap: "", min: "", fga: "", fg3a: "", fta: "" });
+const F0 = () => ({ w: "s", venue: "", role: "", res: "", tot: "", def: "", proe: "", when: "", mates: {}, opp: "", rush_att: "", tgt: "", pass_att: "", snap: "", min: "", fga: "", fg3a: "", fta: "" });
 let F = F0(), Fp = "", K = null, gctx = {};
 const NFLF = {
   venue: ["Venue", { home: ["Home", r => r.home], away: ["Away", r => r.away] }],
@@ -524,6 +524,7 @@ const NFLF = {
   res: ["Result", { w: ["Won", r => r.pf > r.pa], l: ["Lost", r => r.pf < r.pa] }],
   tot: ["Game total", { hi: ["47 or higher", r => r.total >= 47], lo: ["Under 42", r => r.total != null && r.total < 42], md: ["42 to 46.5", r => r.total >= 42 && r.total < 47] }],
   def: ["Opponent defense", { soft: ["Bottom 10", r => r.dr >= 23], tough: ["Top 10", r => r.dr <= 10] }],
+  proe: ["Pass rate over expectation", { hi: ["PROE above 0", r => r.proe > 0], lo: ["PROE below 0", r => r.proe != null && r.proe < 0], hi5: ["PROE +5% or higher", r => r.proe != null && r.proe >= 5], lo5: ["PROE −5% or lower", r => r.proe != null && r.proe <= -5] }],
   when: ["Setting", { prime: ["Night games", r => r.prime], dome: ["Indoors", r => r.roof === "dome" || r.roof === "closed"], out: ["Outdoors", r => r.roof === "outdoors" || r.roof === "open"], div: ["Division games", r => r.div], short: ["Short rest", r => r.rest != null && r.rest <= 5], long: ["Extra rest", r => r.rest >= 9], post: ["Playoffs", r => r.type !== "REG"] }]
 };
 const NBAF = { ...NFLF,
@@ -531,6 +532,7 @@ const NBAF = { ...NFLF,
   def: ["Opponent defense", { soft: ["Bottom 10", r => r.dr >= 21], tough: ["Top 10", r => r.dr <= 10] }],
   when: ["Setting", { b2b: ["Back-to-back", r => r.rest === 1], one: ["One day off", r => r.rest === 2], long: ["Two or more days off", r => r.rest >= 3], start: ["Started", r => r.st], bench: ["Off the bench", r => !r.st], post: ["Playoffs", r => r.type !== "REG"] }]
 };
+delete NBAF.proe;
 const FILTERS = { nfl: NFLF, nba: NBAF };
 const MINS = { min: "Minutes, at least", fga: "Shots taken, at least", fg3a: "Threes taken, at least", fta: "Free throws, at least", rush_att: "Carries, at least", tgt: "Targets, at least", pass_att: "Pass attempts, at least", snap: "Snap share %, at least" };
 /* Teammates. "Team" is always today's roster, so a player who is traded stops being a teammate, and stops counting as ruled out, at the next refresh. */
@@ -640,7 +642,9 @@ function playerResults(pid, pl, stat, p, g, sp) {
   $("#mlist").innerHTML = Object.entries(F.mates).map(([i, m]) => `<div class="mate"><span>${esc(D[lg].players[i].n)}${inj(D[lg].players[i], 1)}</span><button data-mm="${i}" aria-label="Change to ${m === "with" ? "without" : "with"} ${esc(D[lg].players[i].n)}">${m === "with" ? "With" : "Without"}</button><button data-x="m${i}" aria-label="Remove ${esc(D[lg].players[i].n)}">×</button></div>`).join("");
   const bars = rows.slice(0, 40).reverse(), can = nba && CHANCES[stat] && rows.some(r => r[CHANCES[stat][0]] != null) && CHANCES[stat], ch = gray[stat] && can, cv = r => ch ? chances(r, stat) : null, ticks = axis(Math.max(1, k, ...bars.map(r => Math.max(r[stat], cv(r) || 0))), ch ? 8 : 5), max = ticks.at(-1), bw = ($("#res").clientWidth - 78) / bars.length, lab = bw >= (ch ? 34 : 18), xl = bw >= 29.5;      // 78: room for the axis on the left and the line on the right
   const dr = g && defRank(lg, D[lg].season, pl.p, stat, sp.opp.ab);
-  const split = [["Last 5", { w: "5" }], ["Last 10", { w: "10" }], ["This season", { w: "s" }], ["Home", { venue: "home" }], ["Away", { venue: "away" }], ["Favorite", { role: "fav" }], ["Underdog", { role: "dog" }], ["Wins", { res: "w" }], ["Losses", { res: "l" }], ["Top 10 defenses", { def: "tough" }], ["Bottom 10 defenses", { def: "soft" }], ...(nba ? [["Back-to-back", { when: "b2b" }], ["Two or more days off", { when: "long" }], ["30+ minutes", { min: "30" }]] : pl.p === "RB" ? [["15+ carries", { rush_att: "15" }]] : pl.p === "QB" ? [["35+ attempts", { pass_att: "35" }]] : [["7+ targets", { tgt: "7" }]])];
+  const split = [["Last 5", { w: "5" }], ["Last 10", { w: "10" }], ["This season", { w: "s" }], ["Home", { venue: "home" }], ["Away", { venue: "away" }], ["Favorite", { role: "fav" }], ["Underdog", { role: "dog" }], ["Wins", { res: "w" }], ["Losses", { res: "l" }], ["Top 10 defenses", { def: "tough" }], ["Bottom 10 defenses", { def: "soft" }], ...(nba ? [] : [["PROE above 0", { proe: "hi" }], ["PROE below 0", { proe: "lo" }]]), ...(nba ? [["Back-to-back", { when: "b2b" }], ["Two or more days off", { when: "long" }], ["30+ minutes", { min: "30" }]] : pl.p === "RB" ? [["15+ carries", { rush_att: "15" }]] : pl.p === "QB" ? [["35+ attempts", { pass_att: "35" }]] : [["7+ targets", { tgt: "7" }]])];
+  // NFL: a split that cannot describe this week's game is left out. With no game, line or defense rank to go by, both sides stay.
+  const fits_ = f => nba || !sp || (f.venue ? sp[f.venue] : f.role ? sp.fav == null || sp.fav === (f.role === "fav") : f.def ? !dr || NFLF.def[1][f.def][1]({ dr: dr[1] }) : true);
   const tid = [...new Set([...Object.keys(F.mates), ...want, ...low, ...qbsOf(pid).map(x => x[0])])], tm = tid.flatMap(i => [["Without " + D[lg].players[i].n, { [i]: "without" }], ["With " + D[lg].players[i].n, { [i]: "with" }]]);
   if (Object.keys(F.mates).length > 1) tm.unshift(["Your teammate filters together", F.mates]);
   const ar = dr && dvpRank(lg, pl.p, stat, sp.opp.ab);
@@ -658,8 +662,8 @@ function playerResults(pid, pl, stat, p, g, sp) {
   ${nba ? "" : redZoneTeam(pid, pl)}
   ${sp ? matchup(lg, pid, pl, stat, k, sp.opp) : ""}
   ${tm.length ? `<h2>With and Without Teammates</h2><p class="lede">${samplesFor(lg).all}, ${lineText(stat, k)}, games for ${esc(pl.t)} only.${nba ? "" : " Tap one to filter the chart and log."}</p><div class="scroll"><table class="splits"><thead><tr><th>Teammate</th><th>Hit rate</th><th>Hits</th><th>Average</th>${nba ? "<th>Min</th><th>Shots</th>" : ""}</tr></thead><tbody>${tm.map(([t, m]) => { const r = filtered(pid, stat, { ...F0(), w: "all", mates: m }); const [i] = Object.keys(m); return `<tr><td>${nba || m === F.mates ? esc(t) : `<button data-mt="${i}" data-w="${m[i]}">${esc(t)}</button>`}</td>${cells(r, stat, k)}${nba ? `<td>${n1(avg(r.map(q => q.min)))}</td><td>${n1(avg(r.map(q => q.fga)))}</td>` : ""}</tr>`; }).join("")}</tbody></table></div>` : ""}
-  <h2>Splits for ${lineText(stat, k)}</h2><p class="lede">${samplesFor(lg).all} unless noted${Object.keys(F.mates).length ? ", with your teammate filters applied" : ""}. Tap one to filter the chart and log.</p><div class="scroll"><table class="splits"><thead><tr><th>Split</th><th>Hit rate</th><th>Hits</th><th>Average</th></tr></thead><tbody>${split.map(([t, f], i) => `<tr><td><button data-split='${esc(JSON.stringify(f))}'>${t}</button></td>${cells(filtered(pid, stat, { ...F0(), w: "all", mates: F.mates, ...f }), stat, k)}</tr>`).join("")}</tbody></table></div>
-  <h2>Game Log</h2><div class="scroll"><table class="log"><thead><tr><th>Game</th><th>Spread</th><th>Result</th>${cols.map(c => `<th>${C[c]}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr><td>${nba ? shortDate(r.date) + "/" + r.date.slice(2, 4) : r.season + " " + when(r)}${nba && r.type !== "REG" ? " " + r.type : ""} ${r.home ? "vs" : r.neutral ? "vs" : "at"} ${r.opp}</td><td>${r.spread == null ? "–" : sgn(r.spread)}</td><td>${r.pf > r.pa ? "W" : r.pf < r.pa ? "L" : "T"} ${r.pf}–${r.pa}</td>${cols.map(c => `<td class="${c === stat ? r[c] >= k ? "h" : "ms" : ""}">${c === "snap" ? r[c] == null ? "–" : r[c] + "%" : r[c]}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  <h2>Splits for ${lineText(stat, k)}</h2><p class="lede">${samplesFor(lg).all} unless noted${Object.keys(F.mates).length ? ", with your teammate filters applied" : ""}. Tap one to filter the chart and log.</p><div class="scroll"><table class="splits"><thead><tr><th>Split</th><th>Hit rate</th><th>Hits</th><th>Average</th></tr></thead><tbody>${split.filter(x => fits_(x[1])).map(([t, f], i) => `<tr><td><button data-split='${esc(JSON.stringify(f))}'>${t}</button></td>${cells(filtered(pid, stat, { ...F0(), w: "all", mates: F.mates, ...f }), stat, k)}</tr>`).join("")}</tbody></table></div>
+  <h2>Game Log</h2><div class="scroll"><table class="log"><thead><tr><th>Game</th><th>Spread</th><th>Result</th>${cols.map(c => `<th>${C[c]}</th>`).join("")}${nba ? "" : `<th title="The team’s pass rate over expectation">PROE</th>`}</tr></thead><tbody>${rows.map(r => `<tr><td>${nba ? shortDate(r.date) + "/" + r.date.slice(2, 4) : r.season + " " + when(r)}${nba && r.type !== "REG" ? " " + r.type : ""} ${r.home ? "vs" : r.neutral ? "vs" : "at"} ${r.opp}</td><td>${r.spread == null ? "–" : sgn(r.spread)}</td><td>${r.pf > r.pa ? "W" : r.pf < r.pa ? "L" : "T"} ${r.pf}–${r.pa}</td>${cols.map(c => `<td class="${c === stat ? r[c] >= k ? "h" : "ms" : ""}">${c === "snap" ? r[c] == null ? "–" : r[c] + "%" : r[c]}</td>`).join("")}${nba ? "" : `<td>${pct_(r.proe)}</td>`}</tr>`).join("")}</tbody></table></div>`;
   $("#res")._rows = rows; $("#res")._stat = stat;
 }
 const missing = t => { app.innerHTML = `<div class="wrap"><p class="empty">${t}</p><p><a href="#today" style="text-decoration:underline">Go to today’s Schedule</a></p></div>`; redraw = () => {}; };
@@ -955,13 +959,23 @@ function insight(pid, pl, stat, opp, dr, ar) {
 /* NFL: the same idea. Where this player's chances come from (depth of target, direction of the run, the red zone) and how well the defense limits them there. */
 const DEEP = { behind: "behind the line of scrimmage", short: "within 10 yards of the line", mid: "10 to 19 yards downfield", deep: "20 or more yards downfield" };
 const RUNS = { inside: "up the middle", tackle: "off tackle", end: "around the end" }, QBRUN = { scramble: "on scrambles", design: "on designed runs" };
+const pct_ = v => v == null ? "–" : (v >= .05 ? "+" : v <= -.05 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
+function proeText(team, opp, run) {      // rank 32 = passes most, or runs most when the prop is a rushing one
+  const P = D.nfl.dvp.PROE, k = (t, i) => { const a = Object.values(P).map(x => x[i]).filter(x => x != null), v = P[t][i]; return 1 + a.filter(x => run ? x > v : x < v).length; };
+  return P?.[team]?.[0] == null || P[opp.ab]?.[1] == null ? "" : `The ${esc(surname_(D.nfl.teams[team]))} have a pass rate over expectation (PROE) of ${pct_(P[team][0])}${rk(k(team, 0), "nfl")}. Teams facing the ${esc(opp.name)} are at ${pct_(P[opp.ab][1])}${rk(k(opp.ab, 1), "nfl")}.`;
+}
+const surname_ = n => n.split(" ").at(-1);
 function insightNFL(pid, pl, stat, opp, dr, ar) {
   const me = esc(surname(pl.n)), them = "the " + esc(opp.name), The = "The " + esc(opp.name), pos = POSN[pl.p].toLowerCase(), qb = pl.p === "QB", out = [], pc = x => Math.round(x) + "%", R = k => rk(k, "nfl"), use = D.nfl.dvp.USE;
   const noun = { pass_yds: "passing yards", pass_td: "passing touchdowns", pass_att: "pass attempts", pass_cmp: "completions", pass_int: "interceptions", rush_yds: "rushing yards", rush_att: "carries", rec_yds: "receiving yards", rec: "catches", td: "touchdowns" };
   const at = z => pl.u?.[z] || [0, 0], sum = Z => Object.keys(Z).reduce((a, z) => a + at(z)[0], 0), lim = (p, z, what) => { const v = dvpRank("nfl", p, z, opp.ab); return v ? `, where ${them} are ${limits(v[1], "nfl")} in the league at limiting ${what} (${v[0].toFixed(1)} a game)` : ""; };
   const epa = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2), per = z => D.nfl.dvp.RUN?.[z]?.[opp.ab], perText = (v, unit) => `${v[0].toFixed(1)} yards${R(v[1])} and ${epa(v[2])} EPA${R(v[3])} a ${unit}`;
+  // which part of the field those throws go to, and what the defense gives up over the middle and toward the sidelines
+  const middle = z => { const c = use.cols.indexOf(z + "_m") + 2, n = at(z + "_m")[0], all = n + at(z + "_o")[0], m = dvpRank("nfl", "USE", z + "_m", opp.ab), o = dvpRank("nfl", "USE", z + "_o", opp.ab); if (c < 2 || all < 10 || !m || !o) return "";
+    const lg = use.rows.reduce((a, x) => a + x[c], 0) / use.rows.reduce((a, x) => a + x[c] + x[c + 1], 0) * 100;
+    return ` ${pc(n / all * 100)} of those go over the middle (NFL average ${pc(lg)}), where ${them} are ${limits(m[1], "nfl")} (${m[0].toFixed(1)} a game). Toward the sidelines they are ${limits(o[1], "nfl")} (${o[0].toFixed(1)}).`; };
   const spots = (Z, least, verb, unit, what, there) => { const tot = sum(Z); if (!use || tot < least) return;
-    Object.keys(Z).sort((a, b) => at(b)[0] - at(a)[0]).filter((z, i) => !i || at(z)[0] / tot >= .2).slice(0, 2).forEach((z, i) => out.push(`${i ? "Another" : `${me} ${verb}`} ${pc(at(z)[0] / tot * 100)}${i ? " come" : " of " + unit} ${Z[z]}${what ? lim("USE", z, what) : per(z)?.[0] != null ? `, where ${them} allow ${perText(per(z), qb ? "run" : "carry")}` : ""}.${at(z)[0] >= 10 ? " " + there(...at(z)) : ""}`)); };
+    Object.keys(Z).sort((a, b) => at(b)[0] - at(a)[0]).filter((z, i) => !i || at(z)[0] / tot >= .2).slice(0, 2).forEach((z, i) => out.push(`${i ? "Another" : `${me} ${verb}`} ${pc(at(z)[0] / tot * 100)}${i ? " come" : " of " + unit} ${Z[z]}${what ? lim("USE", z, what) : per(z)?.[0] != null ? `, where ${them} allow ${perText(per(z), qb ? "run" : "carry")}` : ""}.${at(z)[0] >= 10 ? " " + there(...at(z)) : ""}${what ? middle(z) : ""}`)); };
   const passes = () => spots(DEEP, 50, "throws", "passes", "passes there", (n, x) => `${me} completes ${pc(x / n * 100)} there.`);
   const reg = pl.g.filter(x => { const g = D.nfl.games[x[0]]; return g[0] === D.nfl.season && g[2] === "REG"; }), total = st => reg.reduce((a, x) => a + (x[D.nfl.cols.indexOf(st) + 2] || 0), 0), two = [["rush_yds", "rushing yards"], ["rec_yds", "receiving yards"]];
   if (stat === "rr_yds") {
@@ -984,8 +998,9 @@ function insightNFL(pid, pl, stat, opp, dr, ar) {
     const v = qb ? dvpRank("nfl", "USE", "rzrun", opp.ab) : dvpRank("nfl", pl.p, "rz", opp.ab);
     if (v) out.push(`${The} are ${limits(v[1], "nfl")} in the league at limiting red-zone ${qb ? "carries" : { RB: "carries and targets to running backs", WR: "chances for wide receivers", TE: "chances for tight ends" }[pl.p]} (${v[0].toFixed(1)} a game).`);
   }
+  if (/^(pass|rec|rush)/.test(stat) && !(qb && /^rush/.test(stat))) out.push(proeText(pl.t, opp, /^rush/.test(stat)) || null);
   const note = /^rush|^rr/.test(stat) ? out.some(t => /EPA/.test(t)) ? "Per-carry numbers are adjusted for the offenses faced." : "" : out.some(t => /downfield|scrimmage|of the line|the middle|off tackle|around the end|scrambles|designed|red-zone passes/.test(t)) ? "Chances by area are to all positions, adjusted for the offenses faced." : "";
-  return `<div class="fact ins">${out.map(t => `<p>${t}</p>`).join("")}<p class="key">${note} <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
+  return `<div class="fact ins">${out.filter(Boolean).map(t => `<p>${t}</p>`).join("")}<p class="key">${note} <a href="#nfl-defense-${pl.p.toLowerCase()}">Defense vs Position</a></p></div>`;
 }
 /* a player's own shots beside what the opponent gives up there */
 function shotMatch(pid, pl, opp) {

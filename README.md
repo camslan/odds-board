@@ -100,6 +100,11 @@ filtering by favorite, underdog or total.
   completion rate. **Rushing**: up the middle (center and guards), off tackle, around the end; quarterbacks split into scrambles and designed runs.
   Rushing props rate the defense on yards and EPA allowed per carry (to running backs, or to quarterbacks on their own pages), adjusted for the
   offenses faced and weighted by carries. EPA is expected points added, so a negative number means the defense came out ahead.
+- **Middle or sideline**: for throws past the line, the share that goes over the middle (nflverse `pass_location`) next to the league's, and the
+  defense's rank at limiting throws over the middle and toward the sidelines at that depth. Needs 10 throws or targets at that depth.
+- **PROE** (pass rate over expectation): dropbacks minus nflverse's expected chance of a pass on each play, from down, distance, score, clock and
+  field position. In the matchup text (by play, regular season), the game log, the game filters and the splits. It describes the player's team.
+- **Splits** leave out venue, role and defense rows that do not describe this week's game.
 - **Passing touchdowns** add the share thrown from the red zone. **Interceptions** add the player's rate next to the league's; the rank there
   runs 1 = fewest forced, 32 = most, so green still means the prop is easier to hit. **Anytime TD** uses the player's share
   from the Red Zone report (quarterbacks: share of the team's red-zone carries in games played) and what the defense allows to that position.
