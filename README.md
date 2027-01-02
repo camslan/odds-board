@@ -100,8 +100,14 @@ filtering by favorite, underdog or total.
   completion rate. **Rushing**: up the middle (center and guards), off tackle, around the end; quarterbacks split into scrambles and designed runs.
   Rushing props rate the defense on yards and EPA allowed per carry (to running backs, or to quarterbacks on their own pages), adjusted for the
   offenses faced and weighted by carries. EPA is expected points added, so a negative number means the defense came out ahead.
-- **Middle or sideline**: for throws past the line, the share that goes over the middle (nflverse `pass_location`) next to the league's, and the
-  defense's rank at limiting throws over the middle and toward the sidelines at that depth. Needs 10 throws or targets at that depth.
+- **Wording**: each sentence has a few shapes. The player and prop decide which one shows, so a card never changes its wording by itself.
+- **Middle or sideline**: the share of throws at that depth that go over the middle (nflverse `pass_location`) next to the league's, and how the defense
+  ranks there and toward the sidelines. Shown only when those ranks are 10+ apart or the share is 8+ points from average, with 10+ throws or targets.
+- **What sets a quarterback apart** (`passing_charts`): the field in 12 cells, four depths by left, middle and right. For every depth, side and cell it
+  compares share of passes, yards a game (games with 10+ throws) and EPA a pass with other quarterbacks who have 10+ throws for every week so far,
+  and keeps the one or two furthest from normal. Share is trusted most because it holds up best from game to game; EPA is pulled toward average by 50
+  throws and needs about 25. Starts in week 4. The opponent's yards (or attempts) allowed there are adjusted for the offenses faced.
+- **Best or toughest matchup**: the cell where the passer and the defense are both above (rank 24+) or both below (rank 9 or under) average for yards.
 - **PROE** (pass rate over expectation): dropbacks minus nflverse's expected chance of a pass on each play, from down, distance, score, clock and
   field position. Every first-half play counts; after halftime (overtime included), only plays where the
   offense had a 15% to 85% chance to win (nflverse `wp`). In the matchup text (by play, regular season), the game log and the last row of the Matchup table, where it is what teams

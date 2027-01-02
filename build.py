@@ -452,6 +452,8 @@ def usage(pbp, sch, gi, season, players, dvp):
     qb = {k for k, v in players.items() if v["p"] == "QB"}; sid = lambda c: c.str[3:]
     t = p[(p.pass_attempt == 1) & (p.sack != 1) & (p.qb_spike != 1) & p.receiver_player_id.notna() & p.air_yards.notna()].copy()
     t["z"] = pd.cut(t.air_yards, [-99, -1, 9, 19, 99], labels=ZONES[:4]).astype(str)
+    try: passing_charts(t[t.pass_location.notna()].assign(y=t.passing_yards.fillna(0)), reg, gi, players, dvp)
+    except Exception as e: log(f"! passing charts: {e!r}")
     side = t[(t.z != "behind") & t.pass_location.notna()].copy(); side["z"] = side.z + side.pass_location.eq("middle").map({True: "_m", False: "_o"})
     c = p[(p.rush_attempt == 1) & (p.qb_kneel != 1) & p.rusher_player_id.notna()].copy(); c["who"] = sid(c.rusher_player_id); c["yd"] = c.rushing_yards.fillna(0)
     d = c[(c.qb_scramble != 1) & c.run_location.notna()].copy()
@@ -477,6 +479,44 @@ def usage(pbp, sch, gi, season, players, dvp):
     rz = pd.concat([pd.DataFrame(dict(w=rc.who, tm=rc.posteam, g=rc.game_id, a=1, b=0, c=(rc.rush_touchdown == 1) * 1, d=0, e=(rc.yardline_100 <= 10) * 1, f=0)),
                     pd.DataFrame(dict(w=sid(far.receiver_player_id), tm=far.posteam, g=far.game_id, a=0, b=1, c=0, d=(far.pass_touchdown == 1) * 1, e=0, f=(far.yardline_100 <= 10) * 1))]).groupby(["w", "tm", "g"]).sum()
     dvp["RZ"] = [[w, tm, gi[g], *map(int, v)] for (w, tm, g), v in zip(rz.index, rz.values) if w in players and players[w]["p"] != "QB"]
+
+
+CELLS = [f"{d}_{s}" for d in ZONES[:4] for s in ("left", "middle", "right")]
+
+def passing_charts(t, reg, gi, players, dvp):
+    """The field in 12 cells: four depths by left, middle and right. dvp["AREA"] has attempts (a_) and yards (y_) in each cell by offense and game.
+    Each quarterback gets c = [games, yards by cell], from games with 10 or more throws, and f = up to two facts that set them apart."""
+    import pandas as pd
+    t = t.assign(cell=t.z + "_" + t.pass_location)
+    idx = pd.MultiIndex.from_tuples([(g.game_id, x) for g in reg.itertuples() for x in (g.away_team, g.home_team)])
+    by = t.groupby(["game_id", "posteam", "cell"]).y
+    a, y = (v.unstack(fill_value=0).reindex(idx, fill_value=0).reindex(columns=CELLS, fill_value=0) for v in (by.size(), by.sum()))
+    dvp["AREA"] = dict(cols=["a_" + c for c in CELLS] + ["y_" + c for c in CELLS], rows=[[gi[g], tm, *map(int, v), *map(int, w)] for (g, tm), v, w in zip(a.index, a.values, y.values)])
+
+    who = t.passer_player_id.str[3:]; t = t[who.isin({k for k, v in players.items() if v["p"] == "QB"})].assign(who=who)
+    n = t.groupby("who").size(); full = t[t.groupby(["who", "game_id"]).y.transform("size") >= 10]; games = full.groupby("who").game_id.nunique()      # leaves out games with only a few throws
+    A, Y, E = (v.unstack(fill_value=0).reindex(columns=CELLS, fill_value=0) for v in (t.groupby(["who", "cell"]).size(), full.groupby(["who", "cell"]).y.sum(), t.assign(epa=t.epa.fillna(0)).groupby(["who", "cell"]).epa.sum()))
+    for w in games.index: players[w]["c"] = [int(games[w]), [int(v) for v in Y.loc[w]]]
+    weeks = int(reg.week.max()); ok = n[n >= 10 * weeks].index      # enough throws to be ranked: 10 for every week so far
+    if weeks < 4 or len(ok) < 20: return
+    teams, least = len(idx), max(12, 1.6 * weeks)
+    area = {**{d: [c for c in CELLS if c.startswith(d + "_")] for d in ZONES[:4]}, **{s: [c for c in CELLS if c.endswith("_" + s)] for s in ("left", "middle", "right")}, **{c: [c] for c in CELLS if not c.startswith("behind")}}
+    found = {w: [] for w in ok}
+    for k, cs in area.items():
+        att, yds, epa = A.loc[ok, cs].sum(axis=1), Y.loc[ok, cs].sum(axis=1), E.loc[ok, cs].sum(axis=1); lg = E[cs].values.sum() / A[cs].values.sum(); cell = "_" in k
+        # Where a quarterback throws holds up from week to week; EPA in one area does not, so it is pulled toward the average by 50 throws and counts for less.
+        # (metric, value shown, value judged, league average, trust, enough throws)
+        for m, v, j, avg, trust, good in (("share", att / n[ok] * 100, None, A[cs].values.sum() / A.values.sum() * 100, 1, None), ("yards", yds / games[ok], None, y[cs].values.sum() / teams, .9, None),
+                                          ("epa", epa / att.clip(lower=1), (epa + 50 * lg) / (att + 50), lg, .8, att >= least)):
+            j = v if j is None else j; z = (j - j.mean()) / (j.std() or 1); pool = good[good].index if good is not None else ok
+            for w in pool:
+                if (cell and z[w] < 0) or (m == "share" and avg < 4): continue      # in a single cell, only more than usual is worth saying
+                up = z[w] > 0; rank = 1 + int((v[pool] > v[w]).sum() if up else (v[pool] < v[w]).sum())
+                found[w].append((abs(z[w]) * trust + (.5 if rank == 1 else .25 if rank <= 3 else 0), m, k, round(float(v[w]), 3), round(float(avg), 3), rank, 1 if up else -1))
+    for w, f in found.items():
+        f.sort(key=lambda x: -x[0]); one = f[0]; same = lambda x: x[2] == one[2] or set(area[x[2]]) <= set(area[one[2]]) or set(area[one[2]]) <= set(area[x[2]])
+        two = next((x for x in f if x[1] != one[1] and not same(x) and x[5] <= 8), None)
+        players[w]["f"] = [list(x[1:]) for x in (one, two) if x]
 
 
 def per_carry(x, foe):
@@ -1226,7 +1266,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp10", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp11", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
