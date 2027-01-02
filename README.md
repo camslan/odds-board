@@ -104,7 +104,9 @@ filtering by favorite, underdog or total.
   for stats that do not repeat) plus up to 1 for how good or bad this defense is at the same thing, times how much it matters for the prop (`FIT`). The card
   shows the best point about the player, the best about the matchup, and then the best one left if it scores 1 or more. No two cover the same part of the
   field, and a second point of a kind already used loses .5. The opening line and PROE are always there. Bad throws count only for the 8 who make the most.
-- **Wording**: each sentence has a few shapes. The player and prop decide which one shows, so a card never changes its wording by itself.
+- **Wording**: each point has several sentence shapes, modeled on how matchup previews join a player and a defense ("where", "but", "only two defenses
+  allow more"). `most` turns a defense's rank into words, and ranks 14 to 19 can read "middle of the pack". "But" is used when the player and the defense
+  point in different directions. The player and prop decide the shape, so a card never changes its wording by itself, and no shape repeats on a card while another is left.
 - **Middle or sideline**: the share of throws at that depth that go over the middle (nflverse `pass_location`), and how the defense
   ranks there and toward the sidelines. Shown only when those ranks are 10+ apart or the share is 8+ points from average, with 10+ throws or targets.
 - **What sets a quarterback apart** (`passing_charts`): the field in 12 cells, four depths by left, middle and right. For every depth, side and cell it
