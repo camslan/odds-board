@@ -296,9 +296,11 @@ SKILL = ["QB", "RB", "FB", "WR", "TE"]
 
 def proe(season):
     """Pass rate over expected by team and game: {game: {team: [points, plays]}}. nflverse gives each play an expected chance of a pass from down, distance,
-    score, clock and field position. pass_oe is 100 if it was a dropback (sacks and scrambles included), 0 if not, minus that chance."""
+    score, clock and field position. pass_oe is 100 if it was a dropback (sacks and scrambles included), 0 if not, minus that chance.
+    Only plays where the offense had a 15% to 85% chance to win (wp, before the snap), so lopsided games do not skew it."""
     import nflreadpy as nfl
-    p = nfl.load_pbp([season]).select(["game_id", "posteam", "pass_oe"]).to_pandas().dropna()
+    p = nfl.load_pbp([season]).select(["game_id", "posteam", "pass_oe", "wp"]).to_pandas().dropna()
+    p = p[p.wp.between(.15, .85)]
     out = {}
     for (g, t), x in p.groupby(["game_id", "posteam"]).pass_oe: out.setdefault(g, {})[t] = [round(float(x.sum()), 3), len(x)]
     return out
@@ -334,7 +336,7 @@ def build_nfl():
           1 if r.location == "Neutral" else 0, num(r.temp), num(r.wind)] for r in sch.itertuples()]
     PO = {}
     for y in seasons:      # a finished season does not change
-        try: PO.update(cached(f"nfl_proe_{y}", 0 if y == season else 24 * 60, partial(proe, y)))
+        try: PO.update(cached(f"nfl_proe2_{y}", 0 if y == season else 24 * 60, partial(proe, y)))
         except Exception as e: log(f"! pass rate over expected {y}: {e!r}")
     for row, r in zip(G, sch.itertuples()): row += [round(x[0] / x[1], 1) if x else None for x in (PO.get(r.game_id, {}).get(t) for t in (r.away_team, r.home_team))]
 
@@ -1224,7 +1226,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp8", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp9", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
