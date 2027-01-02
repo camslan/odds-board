@@ -100,6 +100,10 @@ filtering by favorite, underdog or total.
   completion rate. **Rushing**: up the middle (center and guards), off tackle, around the end; quarterbacks split into scrambles and designed runs.
   Rushing props rate the defense on yards and EPA allowed per carry (to running backs, or to quarterbacks on their own pages), adjusted for the
   offenses faced and weighted by carries. EPA is expected points added, so a negative number means the defense came out ahead.
+- **Two or three points a card** (`choose`): every possible point has a score, which is how unusual the player is (standard deviations from average, less
+  for stats that do not repeat) plus up to 1 for how good or bad this defense is at the same thing, times how much it matters for the prop (`FIT`). The card
+  shows the best point about the player, the best about the matchup, and then the best one left if it scores 1 or more. No two cover the same part of the
+  field, and a second point of a kind already used loses .5. The opening line and PROE are always there. Bad throws count only for the 8 who make the most.
 - **Wording**: each sentence has a few shapes. The player and prop decide which one shows, so a card never changes its wording by itself.
 - **Middle or sideline**: the share of throws at that depth that go over the middle (nflverse `pass_location`) next to the league's, and how the defense
   ranks there and toward the sidelines. Shown only when those ranks are 10+ apart or the share is 8+ points from average, with 10+ throws or targets.

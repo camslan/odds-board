@@ -518,7 +518,7 @@ def passing_charts(t, reg, gi, players, dvp):
     for w, f in found.items():
         f.sort(key=lambda x: -x[0]); one = f[0]; same = lambda x: x[2] == one[2] or set(area[x[2]]) <= set(area[one[2]]) or set(area[one[2]]) <= set(area[x[2]])
         two = next((x for x in f if x[1] != one[1] and not same(x) and x[5] <= 8), None)
-        players[w]["f"] = [list(x[1:]) for x in (one, two) if x]
+        players[w]["f"] = [[*x[1:], round(float(x[0]), 2)] for x in (one, two) if x]
 
 
 # How a player plays: (name, column, trust, family). Trust is how well the number repeats, from comparing half of a season with the other half and one season
@@ -569,6 +569,7 @@ def traits(season, p, reg, players, dvp):
             m = sum(v.values()) / len(v); sd = (sum((a - m) ** 2 for a in v.values()) / (len(v) - 1)) ** .5 or 1; avg = sum(a * pool[w]["n"] for w, a in v.items()) / sum(pool[w]["n"] for w in v)
             for w, a in v.items():
                 up = a > m; rank = 1 + sum(b > a if up else b < a for b in v.values())
+                if name == "bad" and not (up and rank <= 8): continue      # bad throws are only worth a mention for the 8 who make the most
                 found.setdefault(w, []).append((abs(a - m) / sd * trust ** .5, fam, [name, round(a, 3), round(avg, 3), rank, 1 if up else -1]))
         for w, f in found.items():
             f.sort(key=lambda x: -x[0]); keep = []
@@ -1324,7 +1325,7 @@ def build_sprites(games, nfl, nba):
 def build(odds_only=False, auto=False):
     t0 = time.time(); CACHE.mkdir(exist_ok=True)
     with ThreadPoolExecutor(5) as ex:
-        f_nfl = ex.submit(cached, "nfl_dvp12", 1e9 if odds_only else 6 if auto else 0, build_nfl)
+        f_nfl = ex.submit(cached, "nfl_dvp13", 1e9 if odds_only else 6 if auto else 0, build_nfl)
         f_nba = ex.submit(cached, "nba_rosters", 0, load_nba_rosters)
         f_nbas = ex.submit(cached, "nba_dvp4", 1e9 if odds_only else 3 if auto else 0, build_nba)
         f_ids = ex.submit(cached, "sleeper_ids", 20, sleeper_ids)
